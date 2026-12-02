@@ -6,6 +6,13 @@ tension from the belt's pluck frequency using the microphone (Polish + English U
 
 **Cel:** 130 Hz na odcinku 150 mm (przelicza się automatycznie dla innej długości odcinka).
 
+## Aplikacja na Androida (APK)
+Plik **`BeltTuner.apk`** to gotowa aplikacja na Androida 7.0+ (działa offline, z dostępem do mikrofonu).
+1. Pobierz `BeltTuner.apk` na telefon (na GitHubie: kliknij plik → **Download raw file**).
+2. Otwórz go z powiadomienia lub aplikacji **Pliki** i zezwól na instalację z tego źródła.
+3. Jeśli Play Protect ostrzeże o nieznanym wydawcy, wybierz **Zainstaluj mimo to**.
+4. Uruchom **Belt Tuner**, naciśnij **Włącz mikrofon** i zezwól na dostęp do mikrofonu.
+
 ## Jak używać
 1. Otwórz stronę aplikacji (GitHub Pages) w telefonie – wymagane HTTPS dla mikrofonu.
    Możesz dodać ją do ekranu głównego, działa też offline.
@@ -25,4 +32,5 @@ tension from the belt's pluck frequency using the microphone (Polish + English U
 - `index.html`, `app.js` – interfejs, mikrofon, wykrywanie szarpnięć
 - `dsp.js` – analiza sygnału (FFT, detekcja częstotliwości)
 - `sw.js`, `manifest.webmanifest`, ikony – instalacja jako aplikacja / offline
+- `BeltTuner.apk` – aplikacja na Androida (ta sama aplikacja w natywnym oknie WebView)
 - `test/dsp.test.js` – testy na syntetycznych sygnałach: `node test/dsp.test.js`
