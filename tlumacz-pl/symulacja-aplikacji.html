@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Symulacja: Tłumacz PL w aplikacji Claude (przeglądarka)</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.5 system-ui, sans-serif; background:#efece4; color:#2b2a27; }
+  .info { max-width:1150px; margin:0 auto; padding:22px 20px 10px; }
+  .info h1 { font-size:20px; margin:0 0 4px; }
+  .info p { margin:0; color:#555; }
+  .okno { max-width:1150px; margin:12px auto 30px; height:640px; display:grid; grid-template-columns:250px 1fr; border-radius:12px; overflow:hidden; box-shadow:0 4px 24px rgba(0,0,0,.12); background:#faf9f5; position:relative; transform:translateZ(0); }
+  nav { background:#f0eee6; border-right:1px solid #e2dfd4; padding:12px 10px; display:flex; flex-direction:column; gap:2px; }
+  nav .btn-new { background:#d97757; color:#fff; border:0; border-radius:8px; padding:8px 10px; font:inherit; font-weight:600; text-align:left; margin-bottom:8px; cursor:pointer; }
+  nav a { display:block; padding:6px 10px; border-radius:6px; color:inherit; text-decoration:none; }
+  nav a.akt { background:#e4e1d6; font-weight:600; }
+  nav h4 { margin:14px 10px 4px; font-size:12px; color:#8a857a; font-weight:600; }
+  nav .czat { font-size:13px; padding:4px 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  nav .grow { flex:1; }
+  .konto { position:relative; }
+  .konto button { width:100%; text-align:left; background:none; border:1px solid #e2dfd4; border-radius:8px; padding:8px 10px; font:inherit; cursor:pointer; }
+  .menu { position:absolute; bottom:44px; left:0; right:0; background:#fff; border:1px solid #e2dfd4; border-radius:8px; padding:6px; box-shadow:0 4px 16px rgba(0,0,0,.1); }
+  .menu div { padding:5px 8px; border-radius:5px; } .menu div:hover { background:#f0eee6; }
+  main { display:flex; flex-direction:column; min-width:0; }
+  .gora { display:flex; justify-content:space-between; align-items:center; padding:10px 18px; border-bottom:1px solid #eee9dd; }
+  .gora .akcje button { background:none; border:1px solid #e2dfd4; border-radius:6px; padding:4px 10px; font:inherit; margin-left:6px; cursor:pointer; }
+  .rozmowa { flex:1; overflow:auto; padding:18px 40px; }
+  .msg-user { background:#ece9df; border-radius:10px; padding:8px 12px; margin:0 0 14px auto; max-width:70%; width:fit-content; }
+  .msg-claude { margin-bottom:6px; }
+  .msg-claude pre { background:#2b2a27; color:#eee; padding:10px; border-radius:6px; font-size:12.5px; }
+  .pod-msg button { background:none; border:0; color:#8a857a; font:inherit; font-size:12.5px; margin-right:10px; cursor:pointer; }
+  .pole { margin:10px 40px 18px; border:1px solid #ddd8cb; border-radius:12px; background:#fff; padding:10px 12px; }
+  .pole textarea { width:100%; border:0; resize:none; font:inherit; outline:none; }
+  .pole .dol { display:flex; justify-content:space-between; color:#8a857a; font-size:12.5px; }
+  .pole .dol button { background:none; border:1px solid #e2dfd4; border-radius:6px; padding:2px 8px; font:inherit; font-size:12.5px; cursor:pointer; color:inherit; }
+  .legenda { max-width:1150px; margin:0 auto 40px; padding:0 20px; color:#555; font-size:13.5px; }
+  #log { font-family:ui-monospace, monospace; font-size:12.5px; }
+</style>
+</head>
+<body>
+<div class="info">
+  <h1>Symulacja: dodatek „Tłumacz PL” w aplikacji Claude w przeglądarce</h1>
+  <p>Makieta okna aplikacji z prawdziwym skryptem dodatku (<code>przegladarka/slownik.js</code> + <code>tlumacz.js</code>). Przycisk <b>PL</b> w prawym dolnym rogu okna albo Alt+Shift+P włącza i wyłącza tłumaczenie. Wiadomości i kod zostają nietknięte.</p>
+</div>
+
+<div class="okno">
+  <nav>
+    <button class="btn-new">New chat</button>
+    <a href="#" class="akt">Chats</a>
+    <a href="#">Projects</a>
+    <a href="#">Artifacts</a>
+    <a href="#">Code</a>
+    <a href="#">Scheduled</a>
+    <a href="#">Connectors</a>
+    <h4>Starred</h4>
+    <div class="czat">Belt tuner — FFT tuning</div>
+    <h4>Recents</h4>
+    <div class="czat">Polish mod for Claude Code</div>
+    <div class="czat">CNC feeds and speeds</div>
+    <div class="czat" id="ostatnia"><span>View all</span></div>
+    <div class="grow"></div>
+    <div class="konto">
+      <div class="menu" id="menu">
+        <div>Settings</div><div>Language</div><div>Get help</div><div>Upgrade plan</div><div>Learn more</div><div>Log out</div>
+      </div>
+      <button aria-label="Open sidebar" onclick="document.getElementById('menu').hidden=!document.getElementById('menu').hidden">VikingNy · Pro</button>
+    </div>
+  </nav>
+  <main>
+    <div class="gora">
+      <b>Polish mod for Claude Code</b>
+      <span class="akcje"><button>Share</button><button title="Rename">✎</button><button>Star</button></span>
+    </div>
+    <div class="rozmowa" id="rozmowa">
+      <div class="msg-user" data-testid="user-message">Settings? Share the Code, please.</div>
+      <div class="msg-claude font-claude-message">
+        <p>Sure. Open <b>Settings</b> → <b>Language</b>. Done.</p>
+        <pre><code>const Settings = { Code: 'Share' }</code></pre>
+      </div>
+      <div class="pod-msg"><button>Copy</button><button>Retry</button><button aria-label="Give positive feedback">👍</button><span class="czas">2 hours ago</span></div>
+    </div>
+    <div class="pole">
+      <textarea rows="2" placeholder="Reply to Claude..."></textarea>
+      <div class="dol"><span><button title="Add files">＋</button> <button>Research</button> <button>Web search</button></span><span><button>Choose model</button> <button aria-label="Send message">↑</button></span></div>
+    </div>
+  </main>
+</div>
+
+<div class="legenda">
+  Test na żywo: za 3 sekundy aplikacja „dorysuje” nowy element (powiadomienie „Copied!” i nową wiadomość Claude), żeby pokazać, że dodatek tłumaczy też to, co pojawia się później, a treści wiadomości nie rusza.
+  <div id="log"></div>
+</div>
+
+<script>
+  setTimeout(function () {
+    var r = document.getElementById('rozmowa')
+    var t = document.createElement('div')
+    t.className = 'pod-msg'
+    t.innerHTML = '<button>Copied!</button><button>Edit</button><span class="czas">just now</span>'
+    r.appendChild(t)
+    var m = document.createElement('div')
+    m.className = 'msg-claude font-claude-message'
+    m.textContent = 'Projects and Artifacts are in the sidebar. Copy it. Done.'
+    r.appendChild(m)
+    document.getElementById('log').textContent = '→ dorysowano nowe elementy (' + new Date().toLocaleTimeString() + ')'
+  }, 3000)
+</script>
+<script src="przegladarka/slownik.js"></script>
+<script src="przegladarka/tlumacz.js"></script>
+</body>
+</html>

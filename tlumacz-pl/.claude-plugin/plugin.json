@@ -1,0 +1,9 @@
+{
+  "name": "tlumacz-pl",
+  "version": "0.1.0",
+  "description": "Tłumaczy interfejs Claude Code na polski (wiersze narzędzi, spinner, podpowiedzi, tryby, komendy) z przełącznikiem włącz/wyłącz",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "VikingNy"
+  }
+}
