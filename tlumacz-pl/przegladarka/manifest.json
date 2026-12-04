@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Tłumacz PL dla Claude",
+  "version": "0.1.0",
+  "description": "Tłumaczy zakładki, menu i przyciski claude.ai (czat i Claude Code w przeglądarce) na polski. Przycisk PL włącza i wyłącza tłumaczenie.",
+  "content_scripts": [
+    {
+      "matches": ["https://claude.ai/*"],
+      "js": ["slownik.js", "tlumacz.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

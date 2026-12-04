@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Symulacja moda Tłumacz PL</title>
+<style>
+  :root { --bg:#f4f1ea; --term:#1e1d1b; --fg:#e8e4dc; --dim:#8d877c; --acc:#d97757; --ok:#7fb069; --err:#e06c60; --line:#3a3835; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, sans-serif; background:var(--bg); color:#222; }
+  header { max-width:1100px; margin:0 auto; padding:28px 20px 8px; }
+  h1 { margin:0 0 4px; font-size:22px; }
+  header p { margin:0; color:#555; }
+  .bar { max-width:1100px; margin:14px auto; padding:0 20px; display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+  .switch { display:inline-flex; align-items:center; gap:10px; cursor:pointer; user-select:none; font-weight:600; }
+  .switch input { display:none; }
+  .track { width:46px; height:26px; border-radius:13px; background:#bbb; position:relative; transition:.2s; }
+  .track::after { content:""; position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%; background:#fff; transition:.2s; }
+  input:checked + .track { background:var(--acc); }
+  input:checked + .track::after { left:23px; }
+  .hint { color:#666; font-size:13px; }
+  .app { max-width:1100px; margin:0 auto 24px; padding:0 20px; display:grid; grid-template-columns: 1fr 300px; gap:0; }
+  .term, .pane { background:var(--term); color:var(--fg); font:13.5px/1.6 ui-monospace, Menlo, Consolas, monospace; }
+  .term { border-radius:10px 0 0 10px; padding:16px 18px; min-height:520px; display:flex; flex-direction:column; }
+  .pane { border-radius:0 10px 10px 0; border-left:1px solid var(--line); padding:14px 16px; }
+  .dim { color:var(--dim); } .acc { color:var(--acc); } .ok { color:var(--ok); } .err { color:var(--err); } b { color:#fff; }
+  .row { white-space:pre-wrap; }
+  .gap { height:10px; }
+  .grow { flex:1; }
+  .prompt { border:1px solid var(--line); border-radius:6px; padding:6px 10px; margin-top:10px; }
+  .foot { display:flex; justify-content:space-between; font-size:12.5px; margin-top:4px; }
+  .pane h3 { margin:0 0 6px; font-size:13.5px; color:#fff; display:flex; justify-content:space-between; }
+  .pbtn { display:block; width:100%; margin:12px 0 14px; padding:7px; border:1px solid var(--acc); background:transparent; color:var(--acc); font:inherit; border-radius:4px; cursor:pointer; }
+  .pbtn:hover { background:var(--acc); color:var(--term); }
+  .cmd { display:flex; gap:8px; } .cmd span:first-child { min-width:105px; }
+  .status { color:var(--acc); font-weight:700; }
+  .spin::before { content:"✻ "; color:var(--acc); }
+  @media (max-width:820px) { .app { grid-template-columns:1fr; } .term { border-radius:10px 10px 0 0; } .pane { border-radius:0 0 10px 10px; border-left:0; border-top:1px solid var(--line); } }
+  .notes { max-width:1100px; margin:0 auto 40px; padding:0 20px; display:grid; grid-template-columns:1fr 1fr; gap:20px; font-size:14px; }
+  .notes div { background:#fff; border-radius:8px; padding:14px 18px; }
+  .notes h2 { font-size:15px; margin:0 0 6px; }
+  .notes ul { margin:0; padding-left:18px; }
+  @media (max-width:820px) { .notes { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Symulacja: mod „Tłumacz PL” dla Claude Code</h1>
+  <p>Ta sama sesja narysowana bez moda i z modem. Przełącz przełącznik albo kliknij przycisk w panelu po prawej, tak jak w prawdziwym panelu moda.</p>
+</header>
+
+<div class="bar">
+  <label class="switch"><input type="checkbox" id="sw" checked><span class="track"></span><span id="swl">Tłumaczenie: WŁĄCZONE</span></label>
+  <span class="hint">Klawisz <b style="color:#222">t</b> w panelu · komenda <code>/tlumacz</code>, <code>/tlumacz wł</code>, <code>/tlumacz wył</code></span>
+</div>
+
+<div class="app">
+  <div class="term">
+    <div class="row"><span class="acc">&gt;</span> <span data-en="add a test for the parser" data-pl="dodaj test dla parsera"></span></div>
+    <div class="gap"></div>
+    <div class="row" data-en="I'll look at the parser first, then add a test." data-pl="Najpierw przejrzę parser, potem dodam test."></div>
+    <div class="gap"></div>
+    <div class="row" data-tool="Read|src/parser.ts|ok"></div>
+    <div class="row" data-tool="Grep|parseLine|ok"></div>
+    <div class="row" data-tool="Write|test/parser.test.ts|ok"></div>
+    <div class="row" data-tool="Bash|npm test|err"></div>
+    <div class="row" data-tool="Edit|test/parser.test.ts|ok"></div>
+    <div class="row" data-tool="Bash|npm test|run"></div>
+    <div class="row dim" data-en="  (ctrl+b to run in background)" data-pl="  (ctrl+b – uruchom w tle)"></div>
+    <div class="gap"></div>
+    <div class="row spin"><span class="acc" data-en="Sauteing…" data-pl="Pracuję…"></span> <span class="dim" data-en="(12s · ↓ 1.2k tokens · esc to interrupt)" data-pl="(12s · ↓ 1.2k tokens · esc – przerwij)"></span></div>
+    <div class="gap"></div>
+    <div class="row dim" data-en="✻ Baked for 41s" data-pl="✻ Upieczono w 41s"></div>
+    <div class="grow"></div>
+    <div class="prompt"><span class="acc">&gt;</span> <span class="dim" data-en="Try &quot;explain src/parser.ts&quot;" data-pl="Spróbuj: „wyjaśnij, co robi src/parser.ts”"></span></div>
+    <div class="foot"><span class="dim" data-en="? for shortcuts" data-pl="? skróty klawiszowe"></span><span><span class="dim" data-en="accept edits on" data-pl="akceptuj edycje: wł."></span> <span class="status" id="st">PL</span></span></div>
+  </div>
+
+  <div class="pane">
+    <h3><span>Tłumacz PL</span><span class="dim">×</span></h3>
+    <div><b id="pstate">Tłumaczenie: WŁĄCZONE</b></div>
+    <div class="dim" id="pdesc">Interfejs i odpowiedzi Claude są po polsku.</div>
+    <button class="pbtn" id="pbtn">[ t: Wyłącz tłumaczenie ]</button>
+    <div><b>Komendy</b></div>
+    <div id="cmds"></div>
+  </div>
+</div>
+
+<section class="notes">
+  <div>
+    <h2>Co mod tłumaczy</h2>
+    <ul>
+      <li>Wiersze wywołań narzędzi (Bash → Polecenie powłoki, Read → Odczyt pliku, …) ze stanem: w toku / gotowe / błąd / przerwano</li>
+      <li>Spinner i linię kończącą turę („Upieczono w 41s”)</li>
+      <li>Podpowiedzi pod promptem, tryby sesji, podpowiedź „uruchom w tle”, komunikaty pod logo</li>
+      <li>Przykład w pustym prompcie</li>
+      <li>Odpowiedzi Claude: dopisuje do promptu systemowego „odpowiadaj po polsku”</li>
+      <li>Panel boczny z polską ściągą komend i przyciskiem Włącz/Wyłącz</li>
+    </ul>
+  </div>
+  <div>
+    <h2>Czego mod nie może zmienić</h2>
+    <ul>
+      <li>Wbudowanych zakładek i menu samej aplikacji (pasek boczny desktop/web, ustawienia): API modów nie daje do nich dostępu. Mod dodaje własny panel po polsku.</li>
+      <li>Nazw wbudowanych komend (<code>/help</code> zostaje <code>/help</code>); panel pokazuje ich polskie opisy.</li>
+      <li>Okien dialogowych uprawnień: silnik rysuje je sam.</li>
+      <li>Po rozwinięciu (ctrl+o) wiersze narzędzi wracają do pełnego, oryginalnego widoku.</li>
+    </ul>
+  </div>
+</section>
+
+<script>
+const NAZWY = { Read:'Odczyt pliku', Grep:'Szukanie w plikach', Write:'Zapis pliku', Bash:'Polecenie powłoki', Edit:'Edycja pliku' };
+const EN_ARG = { Read:'', Grep:'pattern: ', Write:'', Bash:'', Edit:'' };
+const KOMENDY = [['/help','Pomoc i lista komend'],['/clear','Wyczyść rozmowę i zacznij od nowa'],['/compact','Streść rozmowę, by zwolnić kontekst'],['/resume','Wznów wcześniejszą rozmowę'],['/model','Wybierz model'],['/config','Ustawienia (motyw, model, …)'],['/permissions','Uprawnienia narzędzi'],['/memory','Edytuj pliki pamięci CLAUDE.md'],['/init','Utwórz CLAUDE.md dla projektu'],['/cost','Koszt i zużycie tokenów'],['/context','Co zajmuje kontekst'],['/mcp','Serwery MCP'],['/plugin','Wtyczki i mody'],['/tlumacz','Ten mod: włącz / wyłącz tłumaczenie']];
+const sw = document.getElementById('sw');
+
+function esc(s){ return s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+
+function draw(pl){
+  document.querySelectorAll('[data-en]').forEach(el => el.textContent = pl ? el.dataset.pl : el.dataset.en);
+  document.querySelectorAll('[data-tool]').forEach(el => {
+    const [tool, arg, st] = el.dataset.tool.split('|');
+    if (pl) {
+      const kolor = st === 'err' ? 'err' : st === 'run' ? '' : 'ok';
+      const stan = { ok:'gotowe', err:'błąd', run:'w toku…' }[st];
+      el.innerHTML = `<span class="${kolor}">●</span> <b>${NAZWY[tool]}</b> (${esc(arg)})<span class="dim"> · ${stan}</span>`;
+    } else {
+      const kolor = st === 'err' ? 'err' : st === 'run' ? 'dim' : 'ok';
+      const pod = { ok: tool === 'Read' ? 'Read 182 lines' : tool === 'Grep' ? 'Found 4 files' : tool === 'Bash' ? '12 passed' : 'Updated file', err:'Error: 1 test failed', run:'Running…' }[st];
+      el.innerHTML = `<span class="${kolor}">●</span> <b>${tool}</b>(${esc(EN_ARG[tool] + arg)})\n  <span class="dim">⎿  ${pod}</span>`;
+    }
+  });
+  document.getElementById('swl').textContent = pl ? 'Tłumaczenie: WŁĄCZONE' : 'Tłumaczenie: WYŁĄCZONE';
+  document.getElementById('pstate').textContent = pl ? 'Tłumaczenie: WŁĄCZONE' : 'Tłumaczenie: WYŁĄCZONE';
+  document.getElementById('pdesc').textContent = pl ? 'Interfejs i odpowiedzi Claude są po polsku.' : 'Interfejs w oryginale (angielski).';
+  document.getElementById('pbtn').textContent = pl ? '[ t: Wyłącz tłumaczenie ]' : '[ t: Włącz tłumaczenie ]';
+  document.getElementById('st').style.display = pl ? '' : 'none';
+  document.getElementById('cmds').innerHTML = KOMENDY.map(([k,o]) => `<div class="cmd"><span>${k}</span><span class="dim">${pl ? o : ''}</span></div>`).join('');
+}
+sw.addEventListener('change', () => draw(sw.checked));
+document.getElementById('pbtn').addEventListener('click', () => { sw.checked = !sw.checked; draw(sw.checked); });
+document.addEventListener('keydown', e => { if (e.key === 't' && !e.ctrlKey && !e.metaKey) { sw.checked = !sw.checked; draw(sw.checked); } });
+draw(true);
+</script>
+</body>
+</html>
