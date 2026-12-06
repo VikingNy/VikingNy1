@@ -26,3 +26,11 @@ tension from the belt's pluck frequency using the microphone (Polish + English U
 - `dsp.js` – analiza sygnału (FFT, detekcja częstotliwości)
 - `sw.js`, `manifest.webmanifest`, ikony – instalacja jako aplikacja / offline
 - `test/dsp.test.js` – testy na syntetycznych sygnałach: `node test/dsp.test.js`
+
+---
+
+# Asystent druku AI dla OrcaSlicer
+
+Wtyczka do OrcaSlicer 2.5+: karta **AI Assistant** na górnym pasku programu, czat z agentem AI, który
+diagnozuje problemy z wydrukiem na podstawie Wiki OrcaSlicer i odpowiada w języku programu.
+Instrukcja instalacji i opis: [`orca-ai-asystent/README.md`](orca-ai-asystent/README.md).

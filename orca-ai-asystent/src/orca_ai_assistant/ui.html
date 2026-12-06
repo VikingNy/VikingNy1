@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --bg: var(--orca-bg, #fff); --fg: var(--orca-fg, #262e30); --muted: var(--orca-muted, #6b6b6b);
+          --accent: var(--orca-accent, #009688); --accent-fg: var(--orca-accent-fg, #fff);
+          --border: var(--orca-border, #dbdbdb); --font: var(--orca-font, system-ui, sans-serif); }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 14px;
+         display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  header h1 { font-size: 16px; margin: 0; flex: 1; display: flex; align-items: center; gap: 8px; }
+  header h1 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+  .icon-btn { background: transparent; border: 1px solid var(--border); color: var(--fg); border-radius: 6px;
+              padding: 5px 10px; cursor: pointer; font: inherit; font-size: 13px; }
+  .icon-btn:hover { border-color: var(--accent); }
+  #log { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .msg { max-width: 860px; width: 100%; line-height: 1.5; }
+  .msg .who { font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+  .msg.user { align-self: flex-end; max-width: 75%; width: auto; }
+  .msg.user .body { background: var(--accent); color: var(--accent-fg); padding: 8px 12px; border-radius: 12px 12px 2px 12px;
+                    white-space: pre-wrap; word-wrap: break-word; }
+  .msg.user .who { text-align: right; }
+  .msg.assistant .body { border: 1px solid var(--border); border-radius: 12px 12px 12px 2px; padding: 4px 14px; }
+  .msg.error .body { border: 1px solid #d9534f; color: #d9534f; border-radius: 8px; padding: 8px 12px; }
+  .body h1, .body h2, .body h3, .body h4 { font-size: 15px; margin: 12px 0 6px; }
+  .body p { margin: 8px 0; }
+  .body ul, .body ol { margin: 6px 0; padding-left: 22px; }
+  .body li { margin: 3px 0; }
+  .body code { background: color-mix(in srgb, var(--border) 60%, transparent); padding: 1px 4px; border-radius: 4px; font-size: 12.5px; }
+  .body pre { background: color-mix(in srgb, var(--border) 45%, transparent); padding: 8px; border-radius: 6px; overflow-x: auto; }
+  .body pre code { background: none; padding: 0; }
+  .body table { border-collapse: collapse; margin: 8px 0; }
+  .body th, .body td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; }
+  .body blockquote { border-left: 3px solid var(--accent); margin: 8px 0; padding: 2px 10px; color: var(--muted); }
+  a.wiki, span.ext { color: var(--accent); cursor: pointer; text-decoration: underline; }
+  span.ext { cursor: text; text-decoration: none; }
+  .sources { margin: 8px 0 6px; font-size: 12.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .chip { border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; cursor: pointer; background: transparent;
+          color: var(--fg); font: inherit; font-size: 12.5px; }
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+  .welcome { color: var(--muted); max-width: 640px; }
+  .welcome .examples { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; align-items: flex-start; }
+  #status { min-height: 22px; padding: 0 14px; color: var(--muted); font-size: 12.5px; display: flex; align-items: center; gap: 8px; }
+  .spin { width: 12px; height: 12px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%;
+          animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  footer { display: flex; gap: 8px; padding: 10px 14px 12px; border-top: 1px solid var(--border); align-items: flex-end; }
+  textarea { flex: 1; resize: none; min-height: 44px; max-height: 180px; padding: 10px; border-radius: 8px;
+             border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; }
+  textarea:focus { outline: none; border-color: var(--accent); }
+  .primary { background: var(--accent); color: var(--accent-fg); border: none; border-radius: 8px; padding: 0 18px;
+             height: 44px; cursor: pointer; font: inherit; font-weight: 600; }
+  .primary:disabled { opacity: .5; cursor: default; }
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; align-items: center; justify-content: center; z-index: 10; }
+  .overlay.show { display: flex; }
+  .panel { background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 10px; padding: 16px;
+           width: min(560px, 92vw); max-height: 88vh; overflow-y: auto; }
+  .panel.wide { width: min(860px, 94vw); }
+  .panel h2 { margin: 0 0 12px; font-size: 16px; }
+  .field { margin-bottom: 12px; display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-weight: 600; font-size: 13px; }
+  .field .hint { color: var(--muted); font-size: 12px; }
+  .field input[type=password], .field select { padding: 7px; border-radius: 6px; border: 1px solid var(--border);
+           background: var(--bg); color: var(--fg); font: inherit; }
+  .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+  .check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+  #kbinfo { color: var(--muted); font-size: 11.5px; margin-top: 10px; }
+  #toast { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); background: var(--accent); color: var(--accent-fg);
+           padding: 6px 14px; border-radius: 6px; display: none; z-index: 20; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="dot"></span><span id="title">AI Print Assistant</span></h1>
+  <button class="icon-btn" id="btnNew"></button>
+  <button class="icon-btn" id="btnPop"></button>
+  <button class="icon-btn" id="btnSettings">⚙</button>
+</header>
+<div id="log"></div>
+<div id="status"></div>
+<footer>
+  <textarea id="input" rows="2"></textarea>
+  <button class="primary" id="btnSend"></button>
+</footer>
+
+<div class="overlay" id="settingsOverlay">
+  <div class="panel">
+    <h2 id="sTitle"></h2>
+    <div class="field">
+      <label for="sKey" id="lKey"></label>
+      <input type="password" id="sKey" autocomplete="off">
+      <span class="hint" id="hKey"></span>
+    </div>
+    <div class="field">
+      <label for="sModel" id="lModel"></label>
+      <select id="sModel"></select>
+    </div>
+    <div class="field">
+      <label for="sEffort" id="lEffort"></label>
+      <select id="sEffort"></select>
+    </div>
+    <label class="check"><input type="checkbox" id="sShare"><span id="lShare"></span></label>
+    <div id="kbinfo"></div>
+    <div class="row">
+      <button class="icon-btn" id="sCancel"></button>
+      <button class="primary" style="height:34px" id="sSave"></button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="wikiOverlay">
+  <div class="panel wide">
+    <div class="row" style="justify-content:space-between;margin:0 0 6px">
+      <h2 id="wTitle" style="margin:0"></h2>
+      <button class="icon-btn" id="wClose"></button>
+    </div>
+    <div class="hint" id="wUrl" style="font-size:12px;margin-bottom:8px"></div>
+    <div class="body" id="wBody"></div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+  let T = {};            // interface strings in OrcaSlicer's language
+  let busy = false;
+  const $ = (id) => document.getElementById(id);
+  const log = $("log"), input = $("input");
+  const send = (obj) => window.orca.postMessage(obj);
+  const t = (key, args) => (T[key] || key).replace(/\{(\w+)\}/g, (_, k) => (args && args[k] != null ? args[k] : ""));
+
+  // ---------------------------------------------------------------- Markdown (escape first, then format)
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const WIKI_RE = /^https?:\/\/(?:github\.com\/(?:SoftFever|OrcaSlicer)\/OrcaSlicer\/wiki\/|(?:www\.)?orcaslicer\.com\/wiki\/)([\w-]+)/i;
+  function link(text, url) {
+    const m = url.match(WIKI_RE);
+    if (m) return '<a class="wiki" data-page="' + esc(m[1].replace(/\.html?$/, "")) + '">' + text + "</a>";
+    if (/^[\w-]+(#[\w-]*)?$/.test(url)) {   // relative link inside the Wiki
+      const page = url.split("#")[0];
+      return page ? '<a class="wiki" data-page="' + esc(page) + '">' + text + "</a>" : text;
+    }
+    return '<span class="ext" title="' + esc(url) + '">' + text + " (" + esc(url) + ")</span>";
+  }
+  function inline(s) {
+    const codes = [];
+    s = s.replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return "\u0000" + (codes.length - 1) + "\u0000"; });
+    s = esc(s);
+    s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, txt, url) => link(txt, url.replace(/&amp;/g, "&")));
+    s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/__([^_]+)__/g, "<strong>$1</strong>");
+    s = s.replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, "$1<em>$2</em>");
+    return s.replace(/\u0000(\d+)\u0000/g, (_, i) => "<code>" + esc(codes[+i]) + "</code>");
+  }
+  function markdown(md) {
+    const lines = md.replace(/\r/g, "").split("\n");
+    let html = "", i = 0, para = [];
+    const flush = () => { if (para.length) { html += "<p>" + inline(para.join(" ")) + "</p>"; para = []; } };
+    while (i < lines.length) {
+      const line = lines[i];
+      if (/^```/.test(line)) {
+        flush(); const buf = []; i++;
+        while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
+        html += "<pre><code>" + esc(buf.join("\n")) + "</code></pre>"; i++; continue;
+      }
+      let m;
+      if ((m = line.match(/^(#{1,6})\s+(.*)$/))) { flush(); const l = Math.min(m[1].length + 1, 4); html += "<h" + l + ">" + inline(m[2]) + "</h" + l + ">"; i++; continue; }
+      if (/^\s*>\s?/.test(line)) {
+        flush(); const buf = [];
+        while (i < lines.length && /^\s*>\s?/.test(lines[i])) buf.push(lines[i++].replace(/^\s*>\s?/, "").replace(/^\[!(\w+)\]$/, "**$1**"));
+        html += "<blockquote>" + markdown(buf.join("\n")) + "</blockquote>"; continue;
+      }
+      if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
+        flush(); const row = (r) => r.trim().replace(/^\||\|$/g, "").split("|").map((c) => inline(c.trim()));
+        html += "<table><tr>" + row(line).map((c) => "<th>" + c + "</th>").join("") + "</tr>"; i += 2;
+        while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) html += "<tr>" + row(lines[i++]).map((c) => "<td>" + c + "</td>").join("") + "</tr>";
+        html += "</table>"; continue;
+      }
+      if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
+        flush();
+        const ordered = /^\s*\d+[.)]/.test(line);
+        const items = []; let cur = null;
+        while (i < lines.length) {
+          const l = lines[i];
+          const mm = l.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
+          if (mm && mm[1].length < 2) { cur = [mm[3]]; items.push(cur); i++; }
+          else if (cur && /^\s{2,}\S/.test(l)) { cur.push(l.replace(/^\s{2,4}/, "")); i++; }
+          else if (cur && l.trim() === "" && i + 1 < lines.length && /^(\s*)([-*+]|\d+[.)])\s+|^\s{2,}\S/.test(lines[i + 1])) { i++; }
+          else break;
+        }
+        const tag = ordered ? "ol" : "ul";
+        html += "<" + tag + ">" + items.map((it) => "<li>" + (it.length > 1 ? markdown(it.join("\n")).replace(/^<p>|<\/p>$/g, "") : inline(it[0])) + "</li>").join("") + "</" + tag + ">";
+        continue;
+      }
+      if (line.trim() === "" || /^\s*(---|\*\*\*)\s*$/.test(line)) { flush(); i++; continue; }
+      para.push(line.trim()); i++;
+    }
+    flush();
+    return html;
+  }
+
+  // ---------------------------------------------------------------- rendering
+  function scrollDown() { log.scrollTop = log.scrollHeight; }
+  function addMessage(role, text, extra) {
+    const welcome = log.querySelector(".welcome"); if (welcome) welcome.remove();
+    const div = document.createElement("div");
+    div.className = "msg " + role;
+    const who = role === "user" ? t("you") : role === "assistant" ? t("assistant") : "";
+    let body = role === "assistant" ? markdown(text) : esc(text);
+    if (extra && extra.truncated) body += "<p><em>" + esc(t("truncated")) + "</em></p>";
+    div.innerHTML = (who ? '<div class="who">' + esc(who) + "</div>" : "") + '<div class="body">' + body + "</div>";
+    if (extra && extra.sources && extra.sources.length) {
+      const s = document.createElement("div"); s.className = "sources";
+      s.innerHTML = "<span>" + esc(t("sources")) + ":</span>" + extra.sources.map((x) =>
+        '<button class="chip" data-page="' + esc(x.page) + '">' + esc(x.title) + "</button>").join("");
+      div.querySelector(".body").appendChild(s);
+    }
+    log.appendChild(div); scrollDown();
+  }
+  function showWelcome() {
+    log.innerHTML = "";
+    const w = document.createElement("div"); w.className = "welcome";
+    w.innerHTML = "<p>" + esc(t("welcome")) + "</p><div class='examples'>" +
+      ["ex1", "ex2", "ex3"].map((k) => '<button class="chip example">' + esc(t(k)) + "</button>").join("") + "</div>";
+    log.appendChild(w);
+  }
+  function setBusy(b) {
+    busy = b;
+    $("btnSend").textContent = b ? t("stop") : t("send");
+    $("btnNew").disabled = b;
+    if (!b) setStatus(null);
+  }
+  function setStatus(text) {
+    $("status").innerHTML = text ? '<span class="spin"></span><span>' + esc(text) + "</span>" : "";
+  }
+  function toast(text) {
+    const el = $("toast"); el.textContent = text; el.style.display = "block";
+    clearTimeout(toast._h); toast._h = setTimeout(() => (el.style.display = "none"), 2200);
+  }
+  function applyStrings(mode) {
+    $("title").textContent = t("title");
+    document.title = t("title");
+    $("btnNew").textContent = "＋ " + t("new_chat");
+    $("btnPop").textContent = "⧉ " + t("popout");
+    $("btnPop").style.display = mode === "tab" ? "" : "none";
+    $("btnSettings").title = t("settings");
+    $("btnSend").textContent = busy ? t("stop") : t("send");
+    input.placeholder = t("placeholder");
+    $("sTitle").textContent = t("settings"); $("lKey").textContent = t("api_key");
+    $("hKey").textContent = t("api_key_hint"); $("lModel").textContent = t("model");
+    $("lEffort").textContent = t("effort"); $("lShare").textContent = t("include_settings");
+    $("sCancel").textContent = t("cancel"); $("sSave").textContent = t("save"); $("wClose").textContent = t("close");
+    $("sEffort").innerHTML = ["low", "medium", "high"].map((e) => '<option value="' + e + '">' + esc(t("effort_" + e)) + "</option>").join("");
+  }
+
+  // ---------------------------------------------------------------- messages from the plugin
+  let settings = {};
+  window.orca.onMessage(function (d) {
+    if (!d || !d.type) return;
+    switch (d.type) {
+      case "init":
+        T = d.strings || {}; settings = d.settings || {};
+        applyStrings(d.mode);
+        $("sModel").innerHTML = Object.entries(d.models || {}).map(([id, name]) => '<option value="' + esc(id) + '">' + esc(name) + "</option>").join("");
+        $("kbinfo").textContent = t("kb_info", d.kb || {});
+        if (d.transcript && d.transcript.length) { log.innerHTML = ""; d.transcript.forEach((m) => addMessage(m.role, m.text, m)); }
+        else showWelcome();
+        setBusy(!!d.busy);
+        if (d.busy) setStatus(t("thinking"));
+        if (!settings.has_key) openSettings();
+        break;
+      case "user": addMessage("user", d.text); break;
+      case "status": setStatus(t(d.key, d.args)); break;
+      case "assistant": addMessage("assistant", d.text, d); break;
+      case "error":
+        addMessage("error", d.text);
+        if (d.restore && !input.value) input.value = d.restore;
+        if (d.open_settings) openSettings();
+        break;
+      case "busy": setBusy(d.value); break;
+      case "cleared": showWelcome(); break;
+      case "settings_saved": settings = d.settings; toast(t("saved")); break;
+      case "wiki_page": showWiki(d); break;
+    }
+  });
+
+  // ---------------------------------------------------------------- actions
+  function submit() {
+    if (busy) { send({ type: "stop" }); return; }
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = ""; autosize();
+    send({ type: "send", text: text });
+  }
+  function openSettings() {
+    $("sKey").value = "";
+    $("sKey").placeholder = settings.has_key ? t("api_key_set") : "sk-ant-…";
+    $("sModel").value = settings.model || "";
+    $("sEffort").value = settings.effort || "medium";
+    $("sShare").checked = settings.share_settings !== false;
+    $("settingsOverlay").classList.add("show");
+    setTimeout(() => $("sKey").focus(), 50);
+  }
+  function showWiki(d) {
+    $("wTitle").textContent = d.title || d.page;
+    $("wUrl").textContent = d.url ? t("open_online") + " " + d.url : "";
+    $("wBody").innerHTML = d.error ? "<p>" + esc(d.error) + "</p>" : markdown(d.text || "");
+    $("wikiOverlay").classList.add("show");
+    $("wikiOverlay").querySelector(".panel").scrollTop = 0;
+  }
+  function autosize() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 180) + "px"; }
+
+  $("btnSend").onclick = submit;
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
+  input.addEventListener("input", autosize);
+  $("btnNew").onclick = () => { if (!busy) send({ type: "reset" }); };
+  $("btnPop").onclick = () => send({ type: "popout" });
+  $("btnSettings").onclick = openSettings;
+  $("sCancel").onclick = () => $("settingsOverlay").classList.remove("show");
+  $("sSave").onclick = () => {
+    send({ type: "save_settings", api_key: $("sKey").value.trim(), model: $("sModel").value,
+           effort: $("sEffort").value, share_settings: $("sShare").checked });
+    $("settingsOverlay").classList.remove("show");
+  };
+  $("wClose").onclick = () => $("wikiOverlay").classList.remove("show");
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.querySelectorAll(".overlay.show").forEach((o) => o.classList.remove("show")); });
+  document.addEventListener("click", (e) => {
+    const p = e.target.closest("[data-page]");
+    if (p) { e.preventDefault(); send({ type: "open_wiki", page: p.getAttribute("data-page") }); return; }
+    const ex = e.target.closest(".example");
+    if (ex) { input.value = ex.textContent; input.focus(); autosize(); }
+  });
+
+  send({ type: "hello" });   // the plugin keeps the conversation; ask for it on (re)load
+})();
+</script>
+</body>
+</html>
