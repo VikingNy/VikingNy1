@@ -4,16 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "orca-ai-assistant"
-version = "1.0.0"
-description = "AI Print Assistant for OrcaSlicer: describe a print problem, get a fix based on the OrcaSlicer Wiki, in OrcaSlicer's language."
+version = "1.1.0"
+description = "AI Print Assistant for OrcaSlicer: describe a print problem (with photos), get a fix based on the OrcaSlicer Wiki, in OrcaSlicer's language. Runs on your Claude subscription through Claude Code."
 authors = [{ name = "VikingNy" }]
 license = { text = "AGPL-3.0-or-later" }
 requires-python = ">=3.10"
-dependencies = ["anthropic>=2.17"]
+dependencies = []
 
 [tool.setuptools]
 package-dir = { "" = "src" }
 packages = ["orca_ai_assistant"]
 
 [tool.setuptools.package-data]
-orca_ai_assistant = ["ui.html", "icon.svg", "wiki_index.json.gz"]
+orca_ai_assistant = ["ui.html", "logo.svg", "wiki_index.json.gz"]

@@ -12,7 +12,26 @@
          display: flex; flex-direction: column; }
   header { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
   header h1 { font-size: 16px; margin: 0; flex: 1; display: flex; align-items: center; gap: 8px; }
-  header h1 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+  .logo svg { width: 28px; height: 28px; display: block; }
+  .welcome .biglogo svg { width: 72px; height: 72px; display: block; margin-bottom: 6px; }
+  .thumbs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; justify-content: flex-end; }
+  .thumbs img { width: 88px; height: 88px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); cursor: zoom-in; }
+  #attachments { display: none; gap: 8px; padding: 8px 14px 0; flex-wrap: wrap; }
+  #attachments.show { display: flex; }
+  .att { position: relative; }
+  .att img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); display: block; }
+  .att button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; border: none;
+                background: #d9534f; color: #fff; cursor: pointer; font-size: 12px; line-height: 20px; padding: 0; }
+  .attach-btn { height: 44px; width: 44px; border-radius: 8px; border: 1px solid var(--border); background: transparent;
+                color: var(--fg); cursor: pointer; font-size: 20px; flex: none; }
+  .attach-btn:hover { border-color: var(--accent); }
+  body.drag footer textarea { border-color: var(--accent); border-style: dashed; }
+  .ccbox { border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 12px; font-size: 13px; }
+  .ccbox.ok { border-color: var(--accent); }
+  .ccbox.bad { border-color: #d9534f; }
+  .ccbox .state { display: flex; gap: 8px; align-items: flex-start; }
+  .ccbox .note { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  #imgView img { max-width: 100%; max-height: 80vh; display: block; margin: auto; border-radius: 8px; }
   .icon-btn { background: transparent; border: 1px solid var(--border); color: var(--fg); border-radius: 6px;
               padding: 5px 10px; cursor: pointer; font: inherit; font-size: 13px; }
   .icon-btn:hover { border-color: var(--accent); }
@@ -74,14 +93,17 @@
 </head>
 <body>
 <header>
-  <h1><span class="dot"></span><span id="title">AI Print Assistant</span></h1>
+  <h1><span class="logo" id="logo"><!--LOGO--></span><span id="title">AI Print Assistant</span></h1>
   <button class="icon-btn" id="btnNew"></button>
   <button class="icon-btn" id="btnPop"></button>
   <button class="icon-btn" id="btnSettings">⚙</button>
 </header>
 <div id="log"></div>
 <div id="status"></div>
+<div id="attachments"></div>
 <footer>
+  <button class="attach-btn" id="btnAttach">📷</button>
+  <input type="file" id="fileInput" accept="image/*" multiple style="display:none">
   <textarea id="input" rows="2"></textarea>
   <button class="primary" id="btnSend"></button>
 </footer>
@@ -89,14 +111,16 @@
 <div class="overlay" id="settingsOverlay">
   <div class="panel">
     <h2 id="sTitle"></h2>
-    <div class="field">
-      <label for="sKey" id="lKey"></label>
-      <input type="password" id="sKey" autocomplete="off">
-      <span class="hint" id="hKey"></span>
+    <div class="ccbox" id="ccBox">
+      <div style="font-weight:600;margin-bottom:6px" id="ccTitle"></div>
+      <div class="state"><span id="ccIcon"></span><span id="ccText"></span></div>
+      <div class="note" id="ccNote"></div>
+      <div class="row" style="justify-content:flex-start"><button class="icon-btn" id="ccCheck"></button></div>
     </div>
     <div class="field">
       <label for="sModel" id="lModel"></label>
       <select id="sModel"></select>
+      <span class="hint" id="hModel"></span>
     </div>
     <div class="field">
       <label for="sEffort" id="lEffort"></label>
@@ -121,6 +145,7 @@
     <div class="body" id="wBody"></div>
   </div>
 </div>
+<div class="overlay" id="imgOverlay"><div class="panel wide" id="imgView"></div></div>
 <div id="toast"></div>
 
 <script>
@@ -128,6 +153,9 @@
   "use strict";
   let T = {};            // interface strings in OrcaSlicer's language
   let busy = false;
+  let cc = {};           // Claude Code sign-in state
+  let maxPhotos = 4;
+  let pending = [];      // photos attached to the next message: {data, thumb}
   const $ = (id) => document.getElementById(id);
   const log = $("log"), input = $("input");
   const send = (obj) => window.orca.postMessage(obj);
@@ -209,8 +237,10 @@
     div.className = "msg " + role;
     const who = role === "user" ? t("you") : role === "assistant" ? t("assistant") : "";
     let body = role === "assistant" ? markdown(text) : esc(text);
+    const photos = (extra && extra.photos) || [];
+    const thumbs = photos.length ? '<div class="thumbs">' + photos.map((p) => '<img src="' + esc(p) + '" alt="">').join("") + "</div>" : "";
     if (extra && extra.truncated) body += "<p><em>" + esc(t("truncated")) + "</em></p>";
-    div.innerHTML = (who ? '<div class="who">' + esc(who) + "</div>" : "") + '<div class="body">' + body + "</div>";
+    div.innerHTML = (who ? '<div class="who">' + esc(who) + "</div>" : "") + thumbs + '<div class="body">' + body + "</div>";
     if (extra && extra.sources && extra.sources.length) {
       const s = document.createElement("div"); s.className = "sources";
       s.innerHTML = "<span>" + esc(t("sources")) + ":</span>" + extra.sources.map((x) =>
@@ -222,7 +252,7 @@
   function showWelcome() {
     log.innerHTML = "";
     const w = document.createElement("div"); w.className = "welcome";
-    w.innerHTML = "<p>" + esc(t("welcome")) + "</p><div class='examples'>" +
+    w.innerHTML = '<div class="biglogo">' + $("logo").innerHTML + "</div><p>" + esc(t("welcome")) + "</p><div class='examples'>" +
       ["ex1", "ex2", "ex3"].map((k) => '<button class="chip example">' + esc(t(k)) + "</button>").join("") + "</div>";
     log.appendChild(w);
   }
@@ -248,8 +278,10 @@
     $("btnSettings").title = t("settings");
     $("btnSend").textContent = busy ? t("stop") : t("send");
     input.placeholder = t("placeholder");
-    $("sTitle").textContent = t("settings"); $("lKey").textContent = t("api_key");
-    $("hKey").textContent = t("api_key_hint"); $("lModel").textContent = t("model");
+    $("sTitle").textContent = t("settings"); $("ccTitle").textContent = t("cc_title");
+    $("ccCheck").textContent = t("cc_check"); $("ccNote").textContent = t("billing_note");
+    $("hModel").textContent = t("model_hint"); $("lModel").textContent = t("model");
+    $("btnAttach").title = t("attach") + " — " + t("photo_hint");
     $("lEffort").textContent = t("effort"); $("lShare").textContent = t("include_settings");
     $("sCancel").textContent = t("cancel"); $("sSave").textContent = t("save"); $("wClose").textContent = t("close");
     $("sEffort").innerHTML = ["low", "medium", "high"].map((e) => '<option value="' + e + '">' + esc(t("effort_" + e)) + "</option>").join("");
@@ -269,9 +301,12 @@
         else showWelcome();
         setBusy(!!d.busy);
         if (d.busy) setStatus(t("thinking"));
-        if (!settings.has_key) openSettings();
+        maxPhotos = d.max_photos || 4;
+        setCc(d.cc || {});
+        if (cc.state !== "ok") openSettings();
         break;
-      case "user": addMessage("user", d.text); break;
+      case "cc_status": setCc(d.cc || {}); break;
+      case "user": addMessage("user", d.text, d); break;
       case "status": setStatus(t(d.key, d.args)); break;
       case "assistant": addMessage("assistant", d.text, d); break;
       case "error":
@@ -290,18 +325,59 @@
   function submit() {
     if (busy) { send({ type: "stop" }); return; }
     const text = input.value.trim();
-    if (!text) return;
-    input.value = ""; autosize();
-    send({ type: "send", text: text });
+    if (!text && !pending.length) return;
+    send({ type: "send", text: text, photos: pending });
+    input.value = ""; autosize(); pending = []; renderAttachments();
+  }
+  function setCc(state) {
+    cc = state;
+    const ok = cc.state === "ok";
+    const keyFor = { ok: "cc_ok", not_found: "cc_not_found", not_logged_in: "cc_not_logged_in", not_subscription: "cc_not_subscription" };
+    let text = cc.state ? t(keyFor[cc.state] || "err_generic", { plan: cc.plan ? " (" + cc.plan + ")" : "", e: cc.detail || "" }) : t("checking_login");
+    $("ccText").textContent = text;
+    $("ccIcon").textContent = ok ? "✅" : cc.state ? "⚠️" : "⏳";
+    $("ccBox").className = "ccbox " + (ok ? "ok" : cc.state ? "bad" : "");
+  }
+  // ---------------------------------------------------------------- photos
+  function loadImage(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("image")); };
+      img.src = url;
+    });
+  }
+  function scaled(img, maxSide, quality) {
+    const k = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", quality);
+  }
+  async function addFiles(files) {
+    for (const f of Array.from(files || [])) {
+      if (!/^image\//.test(f.type)) continue;
+      if (pending.length >= maxPhotos) { toast(t("too_many_photos")); break; }
+      try {
+        const img = await loadImage(f);
+        pending.push({ data: scaled(img, 1568, 0.85), thumb: scaled(img, 240, 0.7) });
+      } catch (e) { /* not a readable image */ }
+    }
+    renderAttachments();
+  }
+  function renderAttachments() {
+    const box = $("attachments");
+    box.innerHTML = pending.map((p, i) => '<div class="att"><img src="' + p.thumb + '" alt=""><button data-rm="' + i + '" title="' + esc(t("remove")) + '">✕</button></div>').join("");
+    box.classList.toggle("show", pending.length > 0);
   }
   function openSettings() {
-    $("sKey").value = "";
-    $("sKey").placeholder = settings.has_key ? t("api_key_set") : "sk-ant-…";
     $("sModel").value = settings.model || "";
     $("sEffort").value = settings.effort || "medium";
     $("sShare").checked = settings.share_settings !== false;
     $("settingsOverlay").classList.add("show");
-    setTimeout(() => $("sKey").focus(), 50);
+    setCc(cc);
   }
   function showWiki(d) {
     $("wTitle").textContent = d.title || d.page;
@@ -319,8 +395,18 @@
   $("btnPop").onclick = () => send({ type: "popout" });
   $("btnSettings").onclick = openSettings;
   $("sCancel").onclick = () => $("settingsOverlay").classList.remove("show");
+  $("ccCheck").onclick = () => { setCc({}); send({ type: "check_login" }); };
+  $("btnAttach").onclick = () => $("fileInput").click();
+  $("fileInput").onchange = (e) => { addFiles(e.target.files); e.target.value = ""; };
+  input.addEventListener("paste", (e) => {
+    const files = Array.from((e.clipboardData && e.clipboardData.items) || []).filter((it) => it.kind === "file").map((it) => it.getAsFile()).filter(Boolean);
+    if (files.length) { e.preventDefault(); addFiles(files); }
+  });
+  document.addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("drag"); });
+  document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("drag"); });
+  document.addEventListener("drop", (e) => { e.preventDefault(); document.body.classList.remove("drag"); addFiles(e.dataTransfer && e.dataTransfer.files); });
   $("sSave").onclick = () => {
-    send({ type: "save_settings", api_key: $("sKey").value.trim(), model: $("sModel").value,
+    send({ type: "save_settings", model: $("sModel").value,
            effort: $("sEffort").value, share_settings: $("sShare").checked });
     $("settingsOverlay").classList.remove("show");
   };
@@ -329,6 +415,11 @@
   document.addEventListener("click", (e) => {
     const p = e.target.closest("[data-page]");
     if (p) { e.preventDefault(); send({ type: "open_wiki", page: p.getAttribute("data-page") }); return; }
+    const rm = e.target.closest("[data-rm]");
+    if (rm) { pending.splice(+rm.getAttribute("data-rm"), 1); renderAttachments(); return; }
+    const th = e.target.closest(".thumbs img, .att img");
+    if (th) { $("imgView").innerHTML = '<img src="' + th.getAttribute("src") + '" alt="">'; $("imgOverlay").classList.add("show"); return; }
+    if (e.target.id === "imgOverlay") { $("imgOverlay").classList.remove("show"); return; }
     const ex = e.target.closest(".example");
     if (ex) { input.value = ex.textContent; input.focus(); autosize(); }
   });

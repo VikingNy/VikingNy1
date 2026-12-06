@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 python3 tools/build_wiki_index.py "$@"
-python3 -m pip install --quiet build pytest "anthropic>=2.17"
+python3 -m pip install --quiet build pytest
 python3 -m pytest -q tests
 rm -rf dist build src/*.egg-info
 python3 -m build --wheel --outdir dist .

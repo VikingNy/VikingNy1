@@ -1,134 +1,97 @@
-"""The troubleshooting agent: Claude + tools over the bundled OrcaSlicer Wiki and the user's settings.
+"""The troubleshooting agent, run by Claude Code under the user's own Claude subscription.
 
-This module does not import `orca`, so it can be tested outside OrcaSlicer. Everything that
-reads the running slicer happens in __init__.py on the UI thread and is handed over as a
-plain-data snapshot.
+The plugin never talks to the Anthropic API and never sees a credential. It starts the
+user's installed, unmodified Claude Code (`claude -p`), which signs in with the user's own
+claude.ai account (Pro / Max / Team / Enterprise). To guarantee that no pay-per-use API
+billing can happen:
+  * API-key and third-party-provider variables are removed from Claude Code's environment;
+  * `--restricted` makes Claude Code ignore user/project settings files (so no apiKeyHelper);
+  * before the first message, `claude auth status` must report a claude.ai subscription login;
+  * the session's own `system/init` event must report `apiKeySource: "none"`, otherwise the
+    run is stopped before Claude Code sends anything.
+
+Claude Code works in a workspace folder that holds the OrcaSlicer Wiki as Markdown files,
+the user's current settings and attached photos. It may only read there: its tools are
+limited to Read, Grep and Glob, and `--restricted` confines them to that folder.
+
+This module does not import `orca`, so it can be tested outside OrcaSlicer.
 """
 from __future__ import annotations
 
+import base64
 import json
+import os
+import re
+import shutil
+import subprocess
+import sys
 import threading
+import uuid
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from pathlib import Path
+from typing import Callable
 
 from .i18n import language_name
 from .knowledge import get_knowledge
 
-DEFAULT_MODEL = "claude-opus-5-5"
-MODELS = {
-    "claude-opus-5-5": "Claude Opus 5.5",
-    "claude-sonnet-5-5": "Claude Sonnet 5.5",
-    "claude-haiku-5-5": "Claude Haiku 5.5",
-}
-# Models that take the server-side refusal fallback in its "default" form.
-_FALLBACK_MODELS = {"claude-opus-5-5", "claude-sonnet-5-5"}
-FALLBACK_BETA = "server-side-fallback-2026-07-01"
-MAX_TOOL_ROUNDS = 25
+# Claude Code model aliases: each resolves to the newest model of that family.
+MODELS = {"opus": "Claude Opus", "sonnet": "Claude Sonnet", "haiku": "Claude Haiku"}
+DEFAULT_MODEL = "opus"
+EFFORTS = ("low", "medium", "high")
+MAX_PHOTOS = 4
+MAX_PHOTO_BYTES = 6 * 1024 * 1024
+SUBSCRIPTION_AUTH_METHODS = {"claude.ai", "oauth_token"}  # oauth_token = `claude setup-token`
 
-# Settings that matter for most print problems; returned when the model asks without naming keys.
-CORE_KEYS = [
-    "printer_model", "nozzle_diameter", "printer_structure", "gcode_flavor",
-    "filament_type", "filament_settings_id", "nozzle_temperature", "nozzle_temperature_initial_layer",
-    "hot_plate_temp", "hot_plate_temp_initial_layer", "textured_plate_temp", "cool_plate_temp", "curr_bed_type",
-    "filament_flow_ratio", "filament_max_volumetric_speed", "pressure_advance", "enable_pressure_advance",
-    "fan_min_speed", "fan_max_speed", "close_fan_the_first_x_layers", "overhang_fan_speed",
-    "retraction_length", "retraction_speed", "deretraction_speed", "retract_before_wipe", "wipe", "wipe_distance",
-    "z_hop", "z_hop_types", "retract_when_changing_layer", "filament_retraction_length",
-    "layer_height", "initial_layer_print_height", "line_width", "initial_layer_line_width",
-    "wall_loops", "top_shell_layers", "bottom_shell_layers", "sparse_infill_density", "sparse_infill_pattern",
-    "outer_wall_speed", "inner_wall_speed", "sparse_infill_speed", "initial_layer_speed", "travel_speed",
-    "default_acceleration", "outer_wall_acceleration", "initial_layer_acceleration",
-    "seam_position", "elefant_foot_compensation", "brim_type", "brim_width", "skirt_loops",
-    "enable_support", "support_type", "support_threshold_angle", "print_sequence",
-]
+# Variables that would make Claude Code bill an API key or a cloud provider instead of the subscription.
+BILLING_ENV_VARS = (
+    "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_PROFILE",
+    "ANTHROPIC_FEDERATION_RULE_ID", "ANTHROPIC_IDENTITY_TOKEN", "ANTHROPIC_IDENTITY_TOKEN_FILE",
+    "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
+    "CLAUDE_CODE_USE_ANTHROPIC_AWS", "CLAUDE_CODE_SIMPLE", "CLAUDE_CODE_API_KEY_HELPER_TTL_MS",
+)
 
-SYSTEM_PROMPT = """You are the AI Print Assistant built into OrcaSlicer, a slicer for FDM 3D printers. \
-A user describes a print problem; you find the cause and give a fix they can apply in OrcaSlicer.
+SYSTEM_PROMPT = """You are the AI Print Assistant inside OrcaSlicer, a slicer for FDM 3D printers. \
+A user describes a print problem, sometimes with photos of the print; you find the cause and \
+give a fix they can apply in OrcaSlicer.
 
 Language: the OrcaSlicer interface runs in {language}. Write every answer in {language}, \
 whatever language the user writes in, unless they ask for another language.
 
+Your working folder (read-only; use only the Read, Grep and Glob tools):
+- `wiki/` - the complete OrcaSlicer Wiki as Markdown, one file per page. Every file starts with \
+its Title and URL. `wiki/INDEX.md` lists all pages with their sections: start there. The Wiki \
+is in English, so grep it with English terms (e.g. "stringing", "retraction", "elephant foot").
+- `orca/current_settings.json` - the printer, filament and process presets selected in \
+OrcaSlicer right now and all their values (keys are OrcaSlicer config keys). It is absent when \
+the user does not share settings.
+- `photos/` - photos the user attached. When a message names photos, open each with Read and \
+look at it closely before you diagnose: describe what you see in one sentence.
+
 How to work:
-- Base your diagnosis on the OrcaSlicer Wiki. Use search_wiki (the Wiki is in English, so search \
-with English terms, several short queries if needed) and read_wiki_page for the pages that matter. \
-Do not invent settings: name only settings that exist in OrcaSlicer, as the Wiki describes them.
-- When current settings would change the diagnosis, call get_current_settings and compare the real \
-values with what the Wiki recommends. If the tool says settings are not shared, give general advice.
-- If the description is too vague to tell causes apart, give the most likely causes and ask at most \
-two short questions (material, printer, where on the part the defect shows) at the end.
+- Base the diagnosis on the Wiki: read the pages that matter. Name only settings that exist in \
+OrcaSlicer, as the Wiki describes them; do not invent settings.
+- When settings are available, compare the real values with what the Wiki recommends.
+- If the description is too vague to tell causes apart, give the most likely causes and ask at \
+most two short questions at the end.
+- Do not mention the folder, the files or the tools to the user.
 
 Answer format (Markdown, concise):
 1. **Diagnosis** - what the defect most likely is, in one or two sentences.
 2. **Likely causes** - ranked, most likely first.
 3. **Fix, step by step** - numbered steps. For each setting give where it is in OrcaSlicer \
-(tab > group > setting), its name in the interface language followed by the English name and the \
-config key in parentheses, e.g. "Długość retrakcji (Retraction length, `retraction_length`)", the \
-current value when you know it, and a concrete new value or range. Change one thing at a time and \
-recommend the matching OrcaSlicer calibration test (Calibration menu) when there is one.
-4. **Sources** - the Wiki pages you used, as Markdown links with the URL the tools return.
+(tab > group > setting), its name in the interface language followed by the English name and \
+the config key in parentheses, the current value when you know it, and a concrete new value or \
+range. Change one thing at a time and recommend the matching OrcaSlicer calibration test \
+(Calibration menu) when there is one.
+4. **Sources** - the Wiki pages you used, as Markdown links with the URL from the file header.
 
-Hardware problems (loose belts, clogged nozzle, wet filament, bed levelling) are fine to point out \
-when the evidence leads there; say clearly that they are outside the slicer settings."""
-
-TOOLS: list[dict] = [
-    {
-        "name": "search_wiki",
-        "description": (
-            "Full-text search over the bundled OrcaSlicer Wiki (settings reference, calibration guides, "
-            "troubleshooting). Returns the best matching sections with page id, title, URL and an excerpt. "
-            "The Wiki is in English: query in English with the terms a Wiki page would use, e.g. "
-            "'stringing retraction', 'first layer adhesion bed temperature', 'elephant foot compensation'."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "query": {"type": "string", "description": "English search terms."},
-                "max_results": {"type": "integer", "description": "1-10, default 6."},
-            },
-            "required": ["query"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "read_wiki_page",
-        "description": (
-            "Read a Wiki page (or one section of it) returned by search_wiki. Use the page id, "
-            "e.g. 'retraction_calib' or 'printer_extruder_retraction'."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "page": {"type": "string", "description": "Page id from search_wiki."},
-                "section": {"type": "string", "description": "Optional section title to read only that section."},
-            },
-            "required": ["page"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "get_current_settings",
-        "description": (
-            "The settings currently selected in OrcaSlicer: names of the printer, filament and process "
-            "presets, whether they have unsaved changes, the objects on the plate, and setting values. "
-            "Pass config keys (e.g. ['retraction_length','nozzle_temperature']) to read those values, "
-            "or a 'filter' substring to list matching keys with values (e.g. 'retract'). With neither, "
-            "returns a core set of commonly relevant settings."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "keys": {"type": "array", "items": {"type": "string"}, "description": "Config keys to read."},
-                "filter": {"type": "string", "description": "Substring to match against config keys."},
-            },
-            "additionalProperties": False,
-        },
-    },
-]
+Hardware problems (loose belts, clogged nozzle, wet filament, bed levelling) are fine to point \
+out when the evidence leads there; say clearly that they are outside the slicer settings."""
 
 
+# ---------------------------------------------------------------------- settings
 @dataclass
 class AgentSettings:
-    api_key: str = ""
     model: str = DEFAULT_MODEL
     effort: str = "medium"
     share_settings: bool = True
@@ -136,15 +99,13 @@ class AgentSettings:
     @classmethod
     def from_dict(cls, d: dict) -> "AgentSettings":
         s = cls()
-        s.api_key = str(d.get("api_key", "") or "")
         s.model = d.get("model") if d.get("model") in MODELS else DEFAULT_MODEL
-        s.effort = d.get("effort") if d.get("effort") in ("low", "medium", "high") else "medium"
+        s.effort = d.get("effort") if d.get("effort") in EFFORTS else "medium"
         s.share_settings = bool(d.get("share_settings", True))
         return s
 
     def to_dict(self) -> dict:
-        return {"api_key": self.api_key, "model": self.model, "effort": self.effort,
-                "share_settings": self.share_settings}
+        return {"model": self.model, "effort": self.effort, "share_settings": self.share_settings}
 
 
 @dataclass
@@ -156,159 +117,309 @@ class TurnResult:
     error_detail: str = ""
 
 
-def _settings_tool(snapshot: dict | None, keys: list[str] | None, filt: str | None) -> dict:
-    if not snapshot:
-        return {"shared": False, "note": "The user has not shared their settings with the assistant."}
-    values: dict = snapshot.get("values", {})
-    out = {k: snapshot[k] for k in ("printer", "process", "filaments", "unsaved_changes", "objects") if k in snapshot}
-    if keys:
-        out["values"] = {k: values.get(k, "<unknown key>") for k in keys[:80]}
-    elif filt:
-        f = filt.lower()
-        match = {k: v for k, v in values.items() if f in k.lower()}
-        out["values"] = dict(list(match.items())[:80])
-        if len(match) > 80:
-            out["note"] = f"{len(match)} keys match; showing 80. Narrow the filter."
-    else:
-        out["values"] = {k: values[k] for k in CORE_KEYS if k in values}
-        out["note"] = "Core settings only. Pass keys or filter for others."
+# ---------------------------------------------------------------------- finding Claude Code
+def claude_candidates() -> list[Path]:
+    home = Path.home()
+    names = ["claude.exe", "claude.cmd", "claude"] if sys.platform == "win32" else ["claude"]
+    dirs = [Path(p) for p in os.environ.get("PATH", "").split(os.pathsep) if p]
+    dirs += [home / ".local" / "bin", home / ".claude" / "local", home / ".npm-global" / "bin",
+             Path("/opt/homebrew/bin"), Path("/usr/local/bin"), Path("/usr/bin")]
+    if sys.platform == "win32":
+        for var in ("APPDATA", "LOCALAPPDATA"):
+            if os.environ.get(var):
+                dirs += [Path(os.environ[var]) / "npm", Path(os.environ[var]) / "Programs" / "claude"]
+    out, seen = [], set()
+    for d in dirs:
+        for n in names:
+            p = d / n
+            if str(p) not in seen:
+                seen.add(str(p))
+                out.append(p)
     return out
 
 
-class PrintAssistant:
-    """Holds one conversation and runs Claude's tool loop. Thread-safe for one turn at a time."""
+def find_claude() -> str:
+    """Absolute path of the installed Claude Code, or "" when it is not installed."""
+    for p in claude_candidates():
+        try:
+            if p.is_file() and (sys.platform == "win32" or os.access(p, os.X_OK)):
+                return str(p.resolve())
+        except OSError:
+            continue
+    return ""
 
-    def __init__(self, client_factory: Callable[[str], Any] | None = None):
-        self.messages: list[dict] = []
-        self.transcript: list[dict] = []  # what the UI shows: {"role", "text", "sources"}
-        self._client_factory = client_factory or _default_client
+
+def subscription_env(claude_path: str) -> dict:
+    env = {k: v for k, v in os.environ.items() if k not in BILLING_ENV_VARS}
+    # GUI apps (macOS especially) start with a short PATH; an npm-installed Claude Code needs node.
+    extra = [str(Path(claude_path).parent), "/opt/homebrew/bin", "/usr/local/bin"]
+    env["PATH"] = os.pathsep.join(extra + [env.get("PATH", "")])
+    env.setdefault("CLAUDE_CODE_ENTRYPOINT", "orca-ai-assistant")
+    return env
+
+
+def _popen_kwargs() -> dict:
+    if sys.platform == "win32":
+        return {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
+    return {}
+
+
+def check_login(claude_path: str, timeout: float = 30) -> dict:
+    """Ask Claude Code how it is signed in. Never sends anything to a model.
+
+    Returns {"state": "ok"|"not_found"|"not_logged_in"|"not_subscription"|"error", ...}.
+    """
+    if not claude_path:
+        return {"state": "not_found"}
+    try:
+        proc = subprocess.run(
+            [claude_path, "auth", "status", "--json"], capture_output=True, text=True,
+            env=subscription_env(claude_path), timeout=timeout, encoding="utf-8", errors="replace",
+            **_popen_kwargs(),
+        )
+        data = json.loads(proc.stdout or "{}")
+    except Exception as exc:
+        return {"state": "error", "detail": str(exc)}
+    if not data.get("loggedIn"):
+        return {"state": "not_logged_in"}
+    method = data.get("authMethod", "")
+    if method not in SUBSCRIPTION_AUTH_METHODS or data.get("apiProvider", "firstParty") != "firstParty":
+        return {"state": "not_subscription", "detail": method}
+    return {"state": "ok", "method": method, "plan": data.get("subscriptionType") or ""}
+
+
+# ---------------------------------------------------------------------- the workspace
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-zA-Z0-9_-]+", "_", text).strip("_") or "page"
+
+
+def prepare_wiki(workspace: Path) -> None:
+    """Write the bundled Wiki as Markdown files once per knowledge-base version."""
+    kb = get_knowledge()
+    wiki = workspace / "wiki"
+    stamp = wiki / ".version"
+    version = kb.meta.get("commit", "") + "|" + kb.meta.get("built", "")
+    if stamp.is_file() and stamp.read_text(encoding="utf-8") == version:
+        return
+    if wiki.exists():
+        shutil.rmtree(wiki)
+    wiki.mkdir(parents=True)
+    index = ["# OrcaSlicer Wiki - index", "", "Each line: file path | title | sections.", ""]
+    for page in kb.pages.values():
+        folder = wiki / _slug(page["category"] or "general")
+        folder.mkdir(exist_ok=True)
+        rel = f"{folder.name}/{_slug(page['id'])}.md"
+        header = f"Title: {page['title']}\nURL: {page['url']}\nPage id: {page['id']}\n\n"
+        (wiki / rel).write_text(header + page["text"] + "\n", encoding="utf-8")
+        secs = "; ".join(s["title"] for s in page["sections"][1:])
+        index.append(f"- wiki/{rel} | {page['title']} | {secs}")
+    (wiki / "INDEX.md").write_text("\n".join(index) + "\n", encoding="utf-8")
+    stamp.write_text(version, encoding="utf-8")
+
+
+def page_id_from_path(path: str) -> str:
+    m = re.search(r"wiki[\\/][^\\/]+[\\/]([^\\/]+)\.md$", path or "")
+    return m.group(1) if m else ""
+
+
+# ---------------------------------------------------------------------- the agent
+class PrintAssistant:
+    """One conversation with Claude Code. One turn at a time; run_turn() blocks."""
+
+    def __init__(self, workspace: Path, claude_path: str = "",
+                 popen: Callable[..., subprocess.Popen] = subprocess.Popen,
+                 login_check: Callable[[str], dict] = check_login):
+        self.workspace = Path(workspace)
+        self.claude_path = claude_path
+        self.session_id = ""
+        self.transcript: list[dict] = []  # what the UI shows: {"role", "text", "sources", "photos"}
+        self._popen = popen
+        self._login_check = login_check
+        self._login_ok = False
+        self._proc: subprocess.Popen | None = None
         self._cancel = threading.Event()
         self.busy = False
 
     def reset(self) -> None:
-        self.messages.clear()
+        self.session_id = ""
         self.transcript.clear()
+        shutil.rmtree(self.workspace / "photos", ignore_errors=True)  # photos stay only for one conversation
 
     def cancel(self) -> None:
         self._cancel.set()
+        proc = self._proc
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
 
-    # ------------------------------------------------------------------ the loop
+    # ------------------------------------------------------------------ one user turn
     def run_turn(
         self,
         user_text: str,
         settings: AgentSettings,
         lang: str,
         snapshot: dict | None,
+        photos: list[dict] | None = None,
         on_status: Callable[[str, dict], None] = lambda key, args: None,
     ) -> TurnResult:
-        """Run one user turn to completion. Blocking: call from a worker thread."""
         self._cancel.clear()
         result = TurnResult()
+        photos = photos or []
+
+        if not self.claude_path:
+            result.error_key = "cc_not_found"
+            return result
+        if not self._login_ok:
+            on_status("checking_login", {})
+            login = self._login_check(self.claude_path)
+            state = login.get("state")
+            if state != "ok":
+                result.error_key = {"not_found": "cc_not_found", "not_logged_in": "cc_not_logged_in",
+                                    "not_subscription": "cc_not_subscription"}.get(state, "err_generic")
+                result.error_detail = login.get("detail", "")
+                return result
+            self._login_ok = True
+
+        # ---- workspace: Wiki, settings, photos
         try:
-            import anthropic
-        except ImportError as exc:  # dependency missing: the plugin was not installed with its deps
-            result.error_key, result.error_detail = "err_deps", str(exc)
+            self.workspace.mkdir(parents=True, exist_ok=True)
+            on_status("preparing", {})
+            prepare_wiki(self.workspace)
+            orca_dir = self.workspace / "orca"
+            orca_dir.mkdir(exist_ok=True)
+            settings_file = orca_dir / "current_settings.json"
+            if snapshot and settings.share_settings:
+                settings_file.write_text(json.dumps(snapshot, ensure_ascii=False, indent=1), encoding="utf-8")
+            elif settings_file.exists():
+                settings_file.unlink()
+            photo_paths = self._save_photos(photos)
+            (self.workspace / "system_prompt.md").write_text(
+                SYSTEM_PROMPT.format(language=language_name(lang)), encoding="utf-8")
+        except Exception as exc:
+            result.error_key, result.error_detail = "err_generic", f"workspace: {exc}"
             return result
 
-        kb = get_knowledge()
-        client = self._client_factory(settings.api_key)
-        system = SYSTEM_PROMPT.format(language=language_name(lang))
-        start_len = len(self.messages)
-        self.messages.append({"role": "user", "content": user_text})
-        self.transcript.append({"role": "user", "text": user_text})
+        prompt = user_text
+        if photo_paths:
+            prompt += "\n\n[Attached photos of the print: " + ", ".join(photo_paths) + \
+                      ". Open each with Read and look at it before you answer.]"
+        if not (snapshot and settings.share_settings):
+            prompt += "\n\n[The user does not share their OrcaSlicer settings.]"
+
+        args = [
+            self.claude_path, "-p", "--output-format", "stream-json", "--verbose",
+            "--restricted", "--strict-mcp-config",
+            "--tools", "Read", "Grep", "Glob",
+            "--allowedTools", "Read", "Grep", "Glob",
+            "--permission-mode", "dontAsk",
+            "--append-system-prompt-file", "system_prompt.md",
+            "--model", settings.model, "--effort", settings.effort,
+        ]
+        if self.session_id:
+            args += ["--resume", self.session_id]
+
+        self.transcript.append({"role": "user", "text": user_text,
+                                "photos": [p.get("thumb", "") for p in photos if p.get("thumb")]})
         sources: dict[str, dict] = {}
-
-        def run_tool(name: str, args: dict) -> str:
-            if name == "search_wiki":
-                on_status("searching", {"q": args.get("query", "")})
-                n = max(1, min(int(args.get("max_results") or 6), 10))
-                hits = kb.search(str(args.get("query", "")), n)
-                return json.dumps({"results": hits} if hits else {"results": [], "note": "No match. Try other English terms."},
-                                  ensure_ascii=False)
-            if name == "read_wiki_page":
-                page = kb.read(str(args.get("page", "")), args.get("section"))
-                if "error" not in page:
-                    on_status("reading", {"p": page["title"]})
-                    sources[page["page"]] = {"page": page["page"], "title": page["title"], "url": page["url"]}
-                return json.dumps(page, ensure_ascii=False)
-            if name == "get_current_settings":
-                on_status("checking_settings", {})
-                return json.dumps(_settings_tool(snapshot if settings.share_settings else None,
-                                                 args.get("keys"), args.get("filter")), ensure_ascii=False)
-            return json.dumps({"error": f"Unknown tool {name}"})
-
-        params: dict = dict(
-            model=settings.model,
-            max_tokens=16000,
-            system=system,
-            tools=TOOLS,
-            output_config={"effort": settings.effort},
-            cache_control={"type": "ephemeral"},
-        )
-        if settings.model in _FALLBACK_MODELS:
-            params["betas"] = [FALLBACK_BETA]
-            params["fallbacks"] = "default"
-
+        kb = get_knowledge()
+        tail: list[str] = []
+        on_status("thinking", {})
         try:
-            for _round in range(MAX_TOOL_ROUNDS):
-                if self._cancel.is_set():
-                    result.stop_reason = "cancelled"
-                    break
-                on_status("thinking", {})
-                response = client.beta.messages.create(messages=self.messages, **params)
-                result.stop_reason = response.stop_reason or ""
-                self.messages.append({"role": "assistant", "content": response.content})
-
-                if response.stop_reason == "tool_use":
-                    tool_results = []
-                    for block in response.content:
-                        if block.type != "tool_use":
-                            continue
-                        try:
-                            out = run_tool(block.name, dict(block.input or {}))
-                            tool_results.append({"type": "tool_result", "tool_use_id": block.id, "content": out})
-                        except Exception as exc:  # a tool bug must not end the conversation
-                            tool_results.append({"type": "tool_result", "tool_use_id": block.id,
-                                                 "content": f"Tool error: {exc}", "is_error": True})
-                    self.messages.append({"role": "user", "content": tool_results})
+            self._proc = self._popen(
+                args, cwd=str(self.workspace), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, env=subscription_env(self.claude_path),
+                text=True, encoding="utf-8", errors="replace", bufsize=1, **_popen_kwargs(),
+            )
+            proc = self._proc
+            proc.stdin.write(prompt)
+            proc.stdin.close()
+            for line in proc.stdout:
+                line = line.strip()
+                if not line:
                     continue
-
-                result.text = "\n\n".join(b.text for b in response.content if b.type == "text").strip()
-                if response.stop_reason == "refusal":
-                    result.error_key = "refusal"
-                break
-            else:
-                result.stop_reason = "max_rounds"
-                result.error_key = "err_generic"
-                result.error_detail = f"no answer after {MAX_TOOL_ROUNDS} tool rounds"
-        except anthropic.AuthenticationError as exc:
-            result.error_key, result.error_detail = "err_auth", str(exc)
-        except anthropic.PermissionDeniedError as exc:
-            result.error_key, result.error_detail = "err_auth", str(exc)
-        except anthropic.RateLimitError as exc:
-            result.error_key, result.error_detail = "err_rate", str(exc)
-        except anthropic.APIConnectionError as exc:
-            result.error_key, result.error_detail = "err_network", str(exc)
-        except anthropic.APIStatusError as exc:
-            result.error_key, result.error_detail = "err_generic", f"{exc.status_code}: {exc.message}"
+                try:
+                    ev = json.loads(line)
+                except ValueError:
+                    tail = (tail + [line])[-6:]
+                    continue
+                kind = ev.get("type")
+                if kind == "system" and ev.get("subtype") == "init":
+                    if ev.get("apiKeySource", "none") != "none":
+                        # An API key would be billed: stop before anything is sent.
+                        proc.kill()
+                        result.error_key = "cc_not_subscription"
+                        result.error_detail = str(ev.get("apiKeySource"))
+                        break
+                    self.session_id = ev.get("session_id") or self.session_id
+                elif kind == "assistant":
+                    for block in (ev.get("message") or {}).get("content") or []:
+                        if block.get("type") != "tool_use":
+                            continue
+                        inp = block.get("input") or {}
+                        name = block.get("name")
+                        if name in ("Grep", "Glob"):
+                            on_status("searching", {"q": str(inp.get("pattern", ""))[:80]})
+                        elif name == "Read":
+                            path = str(inp.get("file_path", ""))
+                            pid = page_id_from_path(path)
+                            page = kb.page(pid) if pid else None
+                            if page:
+                                sources[page["id"]] = {"page": page["id"], "title": page["title"], "url": page["url"]}
+                                on_status("reading", {"p": page["title"]})
+                            elif "photos" in path:
+                                on_status("viewing_photo", {})
+                            elif "current_settings" in path:
+                                on_status("checking_settings", {})
+                elif kind == "result":
+                    self.session_id = ev.get("session_id") or self.session_id
+                    text = ev.get("result") or ""
+                    if ev.get("is_error") or ev.get("subtype") != "success":
+                        result.error_key = "cc_limit" if re.search(r"limit|quota", text, re.I) else "err_generic"
+                        result.error_detail = text or ev.get("subtype", "")
+                    else:
+                        result.text = text.strip()
+                        result.stop_reason = ev.get("stop_reason") or "end_turn"
+            proc.wait(timeout=30)
+        except FileNotFoundError:
+            result.error_key = "cc_not_found"
         except Exception as exc:
             result.error_key, result.error_detail = "err_generic", f"{type(exc).__name__}: {exc}"
+        finally:
+            self._proc = None
+
+        if self._cancel.is_set():
+            result.stop_reason, result.error_key = "cancelled", ""
+        elif not result.error_key and not result.text:
+            joined = " ".join(tail)
+            result.error_key = "cc_limit" if re.search(r"limit|quota", joined, re.I) else "err_generic"
+            result.error_detail = joined or "Claude Code returned no answer"
 
         if result.error_key or result.stop_reason == "cancelled":
-            # A failed, declined or stopped turn is rolled back, so the next request is again a
-            # valid conversation and the user can simply rephrase or retry.
-            del self.messages[start_len:]
             self.transcript.pop()
+            if result.error_key in ("cc_not_logged_in", "cc_not_subscription"):
+                self._login_ok = False
             return result
 
         result.sources = list(sources.values())
-        self.transcript.append({"role": "assistant", "text": result.text, "sources": result.sources,
-                                "truncated": result.stop_reason == "max_tokens"})
+        self.transcript.append({"role": "assistant", "text": result.text, "sources": result.sources})
         return result
 
-
-def _default_client(api_key: str):
-    import anthropic
-
-    # With no key saved in the plugin, the SDK falls back to ANTHROPIC_API_KEY / `ant auth login`.
-    return anthropic.Anthropic(api_key=api_key) if api_key else anthropic.Anthropic()
+    def _save_photos(self, photos: list[dict]) -> list[str]:
+        folder = self.workspace / "photos"
+        folder.mkdir(exist_ok=True)
+        saved = []
+        for photo in photos[:MAX_PHOTOS]:
+            data_url = str(photo.get("data", ""))
+            m = re.match(r"data:image/(png|jpeg|jpg|webp|gif);base64,(.+)$", data_url, re.S)
+            if not m:
+                continue
+            raw = base64.b64decode(m.group(2), validate=False)
+            if len(raw) > MAX_PHOTO_BYTES:
+                continue
+            ext = "jpg" if m.group(1) in ("jpeg", "jpg") else m.group(1)
+            name = f"photos/{uuid.uuid4().hex[:12]}.{ext}"
+            (self.workspace / name).write_bytes(raw)
+            saved.append(name)
+        return saved

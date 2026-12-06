@@ -5,20 +5,21 @@ It adds:
   * a script capability that opens the same chat as a separate window; it is listed in the
     Speed Dial (Space), where it can be pinned to the favourites bar (Alt+1).
 
-The user describes a problem; Claude searches the bundled OrcaSlicer Wiki, can read the
-current printer/filament/process settings, and answers in OrcaSlicer's UI language.
+The user describes a problem, optionally with photos of the print. The user's own installed
+Claude Code, signed in with their Claude subscription, searches the bundled OrcaSlicer Wiki,
+can read the current printer/filament/process settings and answers in OrcaSlicer's UI language.
+No Anthropic API key is used and no API usage is billed (see agent.py).
 """
 from __future__ import annotations
 
 import json
-import os
 import threading
 from importlib import resources
 from pathlib import Path
 
 import orca
 
-from .agent import MODELS, AgentSettings, PrintAssistant
+from .agent import EFFORTS, MAX_PHOTOS, MODELS, AgentSettings, PrintAssistant, check_login, find_claude
 from .i18n import normalize_language, strings_for
 from .knowledge import get_knowledge
 
@@ -27,14 +28,19 @@ WINDOW_NAME = "AI Assistant window"
 SETTINGS_FILE = "assistant_settings.json"
 VALUES_MAX_CHARS = 300
 
+# Resolved once, when OrcaSlicer loads the plugin, so the permission request can name it.
+CLAUDE_PATH = find_claude()
+
 
 def _ui_html() -> str:
-    return resources.files(__package__).joinpath("ui.html").read_text(encoding="utf-8")
+    pkg = resources.files(__package__)
+    logo = pkg.joinpath("logo.svg").read_text(encoding="utf-8")
+    return pkg.joinpath("ui.html").read_text(encoding="utf-8").replace("<!--LOGO-->", logo)
 
 
 def _icon_path() -> str:
     try:
-        path = Path(str(resources.files(__package__).joinpath("icon.svg")))
+        path = Path(str(resources.files(__package__).joinpath("logo.svg")))
         return str(path) if path.is_file() else ""
     except Exception:
         return ""
@@ -55,12 +61,25 @@ class Hub:
     """State shared by the tab and the window: one conversation, shown in every open view."""
 
     def __init__(self):
-        self.assistant = PrintAssistant()
+        self._assistant: PrintAssistant | None = None
+        self.cc_status: dict = {}
         self.views: dict[str, object] = {}  # view id -> callable(dict) that posts to that page
         self.lang = "en"
         self._settings: AgentSettings | None = None
         self.window = None
         self._worker: threading.Thread | None = None
+
+    @property
+    def assistant(self) -> PrintAssistant:
+        # plugin.storage() works only inside a plugin callback: first used from on_message.
+        if self._assistant is None:
+            workspace = Path(orca.host.plugin.storage()) / "workspace"
+            self._assistant = PrintAssistant(workspace, CLAUDE_PATH)
+        return self._assistant
+
+    @assistant.setter
+    def assistant(self, value: PrintAssistant) -> None:
+        self._assistant = value
 
     # ------------------------------------------------------------------ helpers (UI thread)
     def detect_language(self) -> None:
@@ -92,11 +111,9 @@ class Hub:
 
     def save_settings(self, data: dict) -> None:
         s = self.settings
-        if data.get("api_key"):
-            s.api_key = str(data["api_key"]).strip()
         if data.get("model") in MODELS:
             s.model = data["model"]
-        if data.get("effort") in ("low", "medium", "high"):
+        if data.get("effort") in EFFORTS:
             s.effort = data["effort"]
         s.share_settings = bool(data.get("share_settings", True))
         try:
@@ -105,12 +122,14 @@ class Hub:
             print(f"[AI Assistant] cannot save settings: {exc}")
         self.broadcast({"type": "settings_saved", "settings": self.public_settings()})
 
-    def has_key(self) -> bool:
-        return bool(self.settings.api_key or os.environ.get("ANTHROPIC_API_KEY"))
-
     def public_settings(self) -> dict:
         s = self.settings
-        return {"has_key": self.has_key(), "model": s.model, "effort": s.effort, "share_settings": s.share_settings}
+        return {"model": s.model, "effort": s.effort, "share_settings": s.share_settings}
+
+    def refresh_login(self) -> dict:
+        """Ask Claude Code how it is signed in (worker thread; sends nothing to a model)."""
+        self.cc_status = check_login(CLAUDE_PATH)
+        return self.cc_status
 
     def snapshot(self) -> dict | None:
         """Read the selected presets on the UI thread; the worker only sees this plain copy."""
@@ -176,23 +195,27 @@ class Hub:
         if kind == "hello":
             self.views[view_id] = post
             self.detect_language()
-            _ = self.settings  # plugin.storage() works only in a callback: load settings here, not in the thread
+            _ = self.settings, self.assistant  # plugin.storage() works only in a callback, not in the thread
             # Loading the Wiki index takes a moment: do it off the UI thread, then answer.
             threading.Thread(target=self._send_init, args=(post, mode), daemon=True).start()
         elif kind == "send":
             text = str(data.get("text", "")).strip()
-            if not text or self.assistant.busy:
+            photos = [p for p in (data.get("photos") or []) if isinstance(p, dict)][:MAX_PHOTOS]
+            if (not text and not photos) or self.assistant.busy:
                 return
-            if not self.has_key():
-                post({"type": "error", "text": T["no_key"], "restore": text, "open_settings": True})
-                return
+            if not text:
+                text = T["photo_only"]
             self.assistant.busy = True
-            self.broadcast({"type": "user", "text": text})
+            thumbs = [p.get("thumb", "") for p in photos if p.get("thumb")]
+            self.broadcast({"type": "user", "text": text, "photos": thumbs})
             self.broadcast({"type": "busy", "value": True})
             snap = self.snapshot()
             settings = AgentSettings.from_dict(self.settings.to_dict())
-            self._worker = threading.Thread(target=self._run, args=(text, settings, snap), daemon=True)
+            self._worker = threading.Thread(target=self._run, args=(text, photos, settings, snap), daemon=True)
             self._worker.start()
+        elif kind == "check_login":
+            threading.Thread(target=lambda: post({"type": "cc_status", "cc": self.refresh_login()}),
+                             daemon=True).start()
         elif kind == "stop":
             self.assistant.cancel()
         elif kind == "reset":
@@ -213,9 +236,11 @@ class Hub:
         except Exception as exc:
             kb = {"date": "?", "pages": 0}
             print(f"[AI Assistant] knowledge base failed to load: {exc}")
+        cc = self.cc_status if self.cc_status.get("state") == "ok" else self.refresh_login()
         post({
             "type": "init", "mode": mode, "lang": self.lang, "strings": strings_for(self.lang),
-            "models": MODELS, "settings": self.public_settings(), "kb": kb,
+            "models": MODELS, "settings": self.public_settings(), "kb": kb, "cc": cc,
+            "max_photos": MAX_PHOTOS,
             "transcript": self.assistant.transcript, "busy": self.assistant.busy,
         })
 
@@ -223,11 +248,11 @@ class Hub:
         page = get_knowledge().read(page_id, max_chars=60000)
         post({"type": "wiki_page", **page})
 
-    def _run(self, text: str, settings: AgentSettings, snap: dict | None) -> None:
+    def _run(self, text: str, photos: list, settings: AgentSettings, snap: dict | None) -> None:
         T = strings_for(self.lang)
         try:
             result = self.assistant.run_turn(
-                text, settings, self.lang, snap,
+                text, settings, self.lang, snap, photos,
                 on_status=lambda key, args: self.broadcast({"type": "status", "key": key, "args": args}),
             )
             if result.stop_reason == "cancelled":
@@ -236,11 +261,13 @@ class Hub:
                 msg = T.get(result.error_key, T["err_generic"]).replace("{e}", result.error_detail)
                 if result.error_detail and result.error_key not in ("err_generic", "refusal"):
                     print(f"[AI Assistant] {result.error_key}: {result.error_detail}")
+                if result.error_key.startswith("cc_not"):
+                    self.cc_status = {"state": result.error_key[3:]}
+                    self.broadcast({"type": "cc_status", "cc": self.cc_status})
                 self.broadcast({"type": "error", "text": msg, "restore": text,
-                                "open_settings": result.error_key == "err_auth"})
+                                "open_settings": result.error_key.startswith("cc_not")})
             else:
-                self.broadcast({"type": "assistant", "text": result.text, "sources": result.sources,
-                                "truncated": result.stop_reason == "max_tokens"})
+                self.broadcast({"type": "assistant", "text": result.text, "sources": result.sources})
         except Exception as exc:
             self.broadcast({"type": "error", "text": T["err_generic"].replace("{e}", str(exc)), "restore": text})
         finally:
@@ -315,8 +342,12 @@ class AssistantWindow(orca.script.ScriptPluginCapabilityBase):
 @orca.plugin
 class AIPrintAssistantPlugin(orca.base):
     def register_capabilities(self):
-        # One prompt at install: a worker thread keeps OrcaSlicer responsive while Claude works,
-        # and the only network host the plugin talks to is the Anthropic API.
-        orca.request_permissions(network_http=["https://api.anthropic.com"], threading=True)
+        # One prompt at install. The plugin itself goes online nowhere: it runs the user's
+        # installed Claude Code (signed in with their Claude subscription), in a worker thread so
+        # OrcaSlicer stays responsive. Without Claude Code it asks only for the thread.
+        if CLAUDE_PATH:
+            orca.request_permissions(process=[CLAUDE_PATH], threading=True)
+        else:
+            orca.request_permissions(threading=True)
         orca.register_capability(AssistantPage)
         orca.register_capability(AssistantWindow)
