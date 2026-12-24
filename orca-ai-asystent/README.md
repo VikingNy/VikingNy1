@@ -3,14 +3,18 @@
 # Asystent druku AI dla OrcaSlicer
 
 Wtyczka do OrcaSlicer (2.5.0 lub nowszy). Opisujesz problem z wydrukiem i możesz dołączyć
-**zdjęcia wadliwego wydruku**. Agent AI ogląda zdjęcia, sam przeszukuje **Wiki OrcaSlicer**,
-w razie potrzeby sprawdza Twoje bieżące ustawienia drukarki, filamentu i procesu,
-a potem podaje diagnozę i rozwiązanie krok po kroku z odnośnikami do Wiki.
+**zdjęcia wadliwego wydruku**. Agent AI ogląda zdjęcia, sam przeszukuje **Wiki OrcaSlicer**
+i **internet** (fora, poradniki druku, YouTube), w razie potrzeby sprawdza Twoje bieżące
+ustawienia drukarki, filamentu i procesu, a potem podaje diagnozę i rozwiązanie krok po kroku
+z odnośnikami do źródeł.
 Rozmawia i odpowiada w języku, w którym działa OrcaSlicer.
 
 **Działa w ramach Twojego abonamentu Claude (Pro / Max / Team / Enterprise), bez opłat za API.**
 
-Plik do instalacji: [`dist/orca_ai_assistant-1.1.0-py3-none-any.whl`](dist/orca_ai_assistant-1.1.0-py3-none-any.whl)
+Plik do instalacji: [`dist/orca_ai_assistant-1.2.0-py3-none-any.whl`](dist/orca_ai_assistant-1.2.0-py3-none-any.whl)
+
+> **Masz wersję 1.1.0 lub 1.0.0? Zainstaluj 1.2.0.** Wersja 1.1.0 nie działała w OrcaSlicer:
+> zabezpieczenia programu blokowały uruchamianie Claude Code. 1.2.0 to naprawia.
 
 ## Jak to działa
 
@@ -23,15 +27,27 @@ Plik do instalacji: [`dist/orca_ai_assistant-1.1.0-py3-none-any.whl`](dist/orca_
 - **Agent:** wtyczka uruchamia na Twoim komputerze **Claude Code** (oficjalny program Anthropic),
   zalogowany Twoim kontem Claude. Claude Code dostaje folder z całą Wiki OrcaSlicer, Twoimi
   bieżącymi ustawieniami i zdjęciami, ale **może tylko czytać** (narzędzia Read, Grep, Glob):
-  nie uruchamia poleceń, nie zapisuje plików, nie wchodzi do internetu.
+  nie uruchamia poleceń i nie zapisuje plików. Do internetu służą mu dwa narzędzia:
+  wyszukiwarka (WebSearch) i odczyt publicznych stron (WebFetch).
 - **Wiedza:** cała Wiki OrcaSlicer (158 stron, stan z 4.12.2026) jest wbudowana we wtyczkę.
   Kliknięcie źródła pod odpowiedzią otwiera tę stronę Wiki w podglądzie.
+- **Internet:** przy każdym nowym problemie agent szuka też poza Wiki. Możesz to wyłączyć
+  w Ustawieniach (⚙) → „Szukaj także w internecie”. Kliknięcie źródła 🌐 kopiuje link, który
+  wklejasz w przeglądarce (Orca otworzyłaby stronę w miejscu czatu). Co jest dostępne:
+
+  | Źródło | Co agent może zrobić |
+  |---|---|
+  | Fora (Bambu Lab, Prusa, Reddit, Klipper, GitHub OrcaSlicer) | Wyszukać i przeczytać wątki. Część stron, np. Reddit, może odmówić odczytu; wtedy zostają tytuł i streszczenie z wyszukiwarki. |
+  | Poradniki druku (All3DP, Prusa, Bambu Wiki, Ellis, producenci filamentów) | Wyszukać i przeczytać. |
+  | YouTube | Znaleźć i polecić filmy. **Nie ogląda ich**: zna tytuł i to, co widać na stronie filmu. |
+  | Discord | **Serwerów nie czyta**, bo wymagają logowania. Może trafić tylko na publiczne kopie wątków, np. na answeroverflow.com. |
+
 - **Język:** odpowiedzi w języku interfejsu OrcaSlicer (wszystkie 23 języki Orca);
   napisy okna przetłumaczone na 16 języków, w tym polski.
 
 ## Abonament zamiast płatnego API: jakie są zabezpieczenia
 
-Wtyczka nie zna żadnego klucza API ani hasła i sama nie łączy się z internetem.
+Wtyczka nie zna żadnego klucza API ani hasła i sama nie łączy się z internetem (robi to Claude Code).
 Rozmowy idą przez Twój zalogowany Claude Code i zużywają limity Twojego abonamentu Claude.
 Żeby nigdy nie doszło do rozliczenia za API:
 
@@ -44,8 +60,18 @@ Rozmowy idą przez Twój zalogowany Claude Code i zużywają limity Twojego abon
    (więc także ewentualny `apiKeyHelper`).
 4. Jeśli mimo to sesja Claude Code zgłosi użycie klucza API, wtyczka natychmiast ją przerywa.
 
+5. Claude pozwala włączyć na koncie płatne **dodatkowe środki (usage credits)**, z których
+   korzysta po wyczerpaniu limitu abonamentu. Wtyczka przerywa analizę, gdy limit jest zużyty
+   w 95%, a te środki są włączone, i blokuje wysyłanie do odnowienia limitu.
+
+> **Zrób to raz, dla całkowitej pewności:** wejdź na <https://claude.ai/settings/usage>
+> i sprawdź, że **Usage credits** są **wyłączone**. To jedyna blokada po stronie Anthropic.
+> Zabezpieczenie nr 5 reaguje dopiero na informację o limicie, którą Claude odsyła w trakcie
+> rozmowy, więc przy włączonych środkach pojedyncze zapytanie mogłoby zostać naliczone.
+
 Po wyczerpaniu limitu abonamentu asystent pokazuje komunikat i czeka na odnowienie limitu;
-niczego nie dokupuje. Model *Opus* daje najlepsze analizy, ale szybciej zużywa limity;
+niczego nie dokupuje. Szukanie w internecie wydłuża analizę (zwykle do 1-2 minut) i zużywa
+więcej limitu. Model *Opus* daje najlepsze analizy, ale szybciej zużywa limity;
 *Sonnet* i *Haiku* są oszczędniejsze (Ustawienia ⚙).
 
 > Wtyczka jest do Twojego osobistego użytku z Twoim własnym kontem Claude. Zasady Anthropic
@@ -84,18 +110,20 @@ niczego nie dokupuje. Model *Opus* daje najlepsze analizy, ale szybciej zużywa 
 ### Część 2: wtyczka w OrcaSlicer
 
 5. **Pobierz plik wtyczki:** otwórz
-   [`orca-ai-asystent/dist/orca_ai_assistant-1.1.0-py3-none-any.whl`](dist/orca_ai_assistant-1.1.0-py3-none-any.whl)
+   [`orca-ai-asystent/dist/orca_ai_assistant-1.2.0-py3-none-any.whl`](dist/orca_ai_assistant-1.2.0-py3-none-any.whl)
    i kliknij **Download raw file**. Nie zmieniaj nazwy pliku i go nie rozpakowuj.
-   Jeśli masz starszą wersję 1.0.0, najpierw ją usuń (okno Wtyczki → prawy przycisk → **Usuń**).
+   Jeśli masz starszą wersję, Orca zapyta przy instalacji o zastąpienie: kliknij **Nadpisz**.
 6. **Uruchom (lub zrestartuj) OrcaSlicer**, już po instalacji Claude Code. Wtyczka szuka
    programu `claude` przy wczytywaniu.
 7. **Otwórz okno wtyczek:** menu główne (☰ w lewym górnym rogu) → **Wtyczki**.
 8. **Zainstaluj plik:** kliknij strzałkę **▾** przy przycisku przeglądania wtyczek (*Browse plugins*)
    → **Zainstaluj wtyczkę lokalną** → wskaż pobrany plik `.whl`.
 9. **Włącz:** przy **orca-ai-assistant** (stan *Nieaktywna*) zaznacz pole **Aktywuj**.
-10. **Zezwól na dostęp:** Orca zapyta, czy wtyczka może **uruchamiać program `claude`**
-    (pokaże pełną ścieżkę) i **utworzyć wątek**. Kliknij **Tak**. O dostęp do internetu
-    wtyczka nie prosi, bo sama się nie łączy.
+10. **Zezwól na dostęp:** Orca pokaże jedno okno z **5 poleceniami `claude …`** i prośbą
+    o **utworzenie wątku**. Kliknij **Tak**. Polecenia są długie, bo Orca wymaga podania ich
+    co do znaku: jedno sprawdza logowanie, cztery to rozmowa (nowa lub kontynuowana,
+    z internetem lub bez). Jeśli okno nie pokazuje poleceń `claude`, Orca nie znalazła Claude Code:
+    wróć do części 1 i zrestartuj OrcaSlicer.
 11. **Sprawdź:** rozwiń wiersz wtyczki. Obie funkcje, **AI Assistant** i **AI Assistant window**,
     powinny być zaznaczone, a stan to *Aktywna*.
 12. **Zamknij okno Wtyczki** i kliknij kartę **AI Assistant** na górnym pasku.
@@ -123,8 +151,9 @@ Od tej chwili **Alt+1** otwiera okno asystenta.
 
 ## Co trafia do Claude
 
-Twoja wiadomość, dołączone zdjęcia, fragmenty Wiki, które agent przeczytał, oraz, jeśli na to
+Twoja wiadomość, dołączone zdjęcia, fragmenty Wiki i stron, które agent przeczytał, oraz, jeśli na to
 pozwolisz, nazwy wybranych presetów, wartości ustawień i nazwy/wymiary obiektów na stole.
+Do wyszukiwarki trafiają zapytania ułożone przez agenta (np. „Bambu P1S PETG stringing”).
 Pliki modeli i G-code nie są wysyłane. Rozmowy obsługuje Claude Code na zasadach Twojego
 konta Claude.
 
@@ -136,8 +165,10 @@ konta Claude.
 | „Claude Code nie jest zalogowany” | W terminalu: `claude`, potem `/login`, wybierz konto Claude. We wtyczce: **Sprawdź ponownie**. |
 | „ustawiony na klucz API lub dostawcę chmurowego” | W terminalu: `claude`, `/logout`, potem `/login` i wybierz **konto Claude z abonamentem**. |
 | „Wyczerpano limit użycia abonamentu” | Poczekaj na odnowienie limitu albo wybierz w Ustawieniach tańszy model (Sonnet/Haiku). |
+| „Zatrzymano, żeby nic nie zostało dodatkowo naliczone” | Limit abonamentu się kończy, a na koncie są włączone płatne środki. Wyłącz je na <https://claude.ai/settings/usage> albo poczekaj do podanej godziny. |
+| Orca prosi o pozwolenie przy każdym pytaniu albo pisze „without permission” | Zainstaluj plik `.whl` jeszcze raz (**Nadpisz**) i kliknij **Tak** w oknie uprawnień. Pojawia się też po przeniesieniu programu `claude` w inne miejsce. |
 | Brak karty **AI Assistant** | W oknie Wtyczki sprawdź, czy wtyczka i funkcja **AI Assistant** są zaznaczone. Przy wielu wtyczkach karta może być w liście rozwijanej ostatniej karty wtyczek. |
-| Stan **Error** | Karta **Diagnostyka** w oknie Wtyczki pokazuje przyczynę, najczęściej odmowę uprawnień. Prawy przycisk → **Zainstaluj ponownie**. |
+| Stan **Error** | Karta **Diagnostyka** w oknie Wtyczki pokazuje przyczynę, najczęściej odmowę uprawnień. Zainstaluj plik `.whl` jeszcze raz (**Nadpisz**) i kliknij **Tak**. |
 | Szczegóły błędu | Logi Pythona: folder danych OrcaSlicer → `log/python_*.log`. |
 
 Folder danych OrcaSlicer: Windows `%APPDATA%\OrcaSlicer`, macOS `~/Library/Application Support/OrcaSlicer`,
@@ -161,6 +192,7 @@ orca-ai-asystent/
 │   ├── logo.svg             # logo asystenta (też ikona karty)
 │   └── wiki_index.json.gz   # wbudowana Wiki OrcaSlicer
 ├── tests/                   # testy offline z atrapą modułu `orca` i procesu Claude Code
+│   └── audit_check.py       # cała rozmowa pod regułami uprawnień OrcaSlicer 2.5.4 (Python 3.12)
 ├── tools/build_wiki_index.py
 └── tools/build_wheel.sh     # odświeża Wiki, uruchamia testy, buduje dist/*.whl
 ```

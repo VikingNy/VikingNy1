@@ -1,7 +1,8 @@
 """Offline tests: `python -m pytest tests` from orca-ai-asystent/. No Claude Code, no network."""
 import base64
-import io
 import json
+import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -10,6 +11,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).parent))
+
+import pytest  # noqa: E402
 
 import fake_orca  # noqa: E402  (installs the fake `orca` module)
 import orca_ai_assistant as plugin  # noqa: E402
@@ -37,24 +40,17 @@ def result_event(text="## Diagnoza\nTo stringing.", error=False):
 
 
 class FakeProc:
-    def __init__(self, events, extra_lines=()):
-        self.stdin = io.StringIO()
-        self.stdin.close = lambda: None
-        lines = [json.dumps(e) for e in events] + list(extra_lines)
-        self.stdout = iter(l + "\n" for l in lines)
+    def __init__(self, events, stdin, stdout):
+        self.prompt = stdin.read().decode("utf-8")
         self.killed = False
+        for e in events:
+            stdout.write((json.dumps(e, ensure_ascii=False) + "\n").encode("utf-8"))
 
     def poll(self):
-        return 0
+        return -9 if self.killed else 0 if self.prompt is not None else None
 
     def kill(self):
         self.killed = True
-
-    def terminate(self):
-        self.killed = True
-
-    def wait(self, timeout=None):
-        return 0
 
 
 class FakePopen:
@@ -63,7 +59,7 @@ class FakePopen:
         self.calls = []
 
     def __call__(self, args, **kw):
-        proc = FakeProc(self.scripts.pop(0))
+        proc = FakeProc(self.scripts.pop(0), kw["stdin"], kw["stdout"])
         self.calls.append({"args": args, "kw": kw, "proc": proc})
         return proc
 
@@ -80,7 +76,7 @@ def standard_run():
 def make_assistant(popen, login=None):
     ws = Path(tempfile.mkdtemp(prefix="orca_ai_ws_"))
     return agent.PrintAssistant(ws, "/usr/bin/claude", popen=popen,
-                                login_check=login or (lambda p: {"state": "ok", "plan": "max"})), ws
+                                login_check=login or (lambda p, w: {"state": "ok", "plan": "max"})), ws
 
 
 # ---------------------------------------------------------------- knowledge and languages
@@ -114,29 +110,70 @@ def test_api_key_session_is_stopped_before_answering():
     a, _ = make_assistant(popen)
     res = a.run_turn("x", agent.AgentSettings(), "pl", None)
     assert res.error_key == "cc_not_subscription"
-    assert popen.calls[0]["proc"].killed and a.transcript == []
+    assert res.text == "" and a.transcript == []
 
 
 def test_login_must_be_a_subscription():
     for state, key in [("not_logged_in", "cc_not_logged_in"), ("not_subscription", "cc_not_subscription"),
                        ("not_found", "cc_not_found")]:
         popen = FakePopen()
-        a, _ = make_assistant(popen, login=lambda p, s=state: {"state": s})
+        a, _ = make_assistant(popen, login=lambda p, w, s=state: {"state": s})
         assert a.run_turn("x", agent.AgentSettings(), "en", None).error_key == key
         assert popen.calls == []  # Claude Code was never started for a model call
 
 
-def test_check_login_parses_auth_status(monkeypatch):
-    class R:
-        stdout = json.dumps({"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty",
-                             "subscriptionType": "max"})
-    monkeypatch.setattr(agent.subprocess, "run", lambda *a, **k: R())
-    assert agent.check_login("/x/claude") == {"state": "ok", "method": "claude.ai", "plan": "max"}
-    R.stdout = json.dumps({"loggedIn": True, "authMethod": "api_key"})
-    assert agent.check_login("/x/claude")["state"] == "not_subscription"
-    R.stdout = json.dumps({"loggedIn": False})
-    assert agent.check_login("/x/claude")["state"] == "not_logged_in"
-    assert agent.check_login("")["state"] == "not_found"
+def test_check_login_parses_auth_status(monkeypatch, tmp_path):
+    reply = {}
+    popen = lambda args, **kw: (kw["stdout"].write(json.dumps(reply, indent=1).encode()),  # noqa: E731
+                                FakeProc([], kw["stdin"], kw["stdout"]))[1]
+    monkeypatch.setattr(agent.ClaudeRun.__init__, "__defaults__", ("", popen))
+    reply = {"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty", "subscriptionType": "max"}
+    assert agent.check_login("/x/claude", tmp_path) == {"state": "ok", "method": "claude.ai", "plan": "max"}
+    reply = {"loggedIn": True, "authMethod": "api_key"}
+    assert agent.check_login("/x/claude", tmp_path)["state"] == "not_subscription"
+    reply = {"loggedIn": False}
+    assert agent.check_login("/x/claude", tmp_path)["state"] == "not_logged_in"
+    assert agent.check_login("", tmp_path)["state"] == "not_found"
+    assert list((tmp_path / "run").iterdir()) == []
+
+
+def limits(overage="rejected", using=False, used=0.2, resets=None):
+    return {"type": "rate_limit_event", "rate_limit_info": {
+        "status": "allowed", "overageStatus": overage, "isUsingOverage": using,
+        "unifiedWindows": {"five_hour": {"utilization": used, "resetsAt": resets or time.time() + 600},
+                           "seven_day": {"utilization": 0.1, "resetsAt": time.time() + 9999}}}}
+
+
+@pytest.mark.parametrize("event", [limits("allowed", True, 1.0), limits("allowed", False, 0.96), limits(using=True)])
+def test_paid_usage_credits_are_never_used(event):
+    popen = FakePopen([init_event(), event, result_event()])
+    a, _ = make_assistant(popen)
+    res = a.run_turn("x", agent.AgentSettings(), "pl", None)
+    assert res.error_key == "cc_credits" and res.text == "" and a.transcript == []
+    assert a.run_turn("again", agent.AgentSettings(), "pl", None).error_key == "cc_credits"
+    assert len(popen.calls) == 1  # blocked until the limit resets: Claude Code is not even started
+
+
+@pytest.mark.parametrize("event", [limits("rejected", False, 0.97), limits("allowed", False, 0.5)])
+def test_included_usage_is_not_blocked(event):
+    a, _ = make_assistant(FakePopen([init_event(), event, result_event()]))
+    assert a.run_turn("x", agent.AgentSettings(), "pl", None).error_key == ""
+
+
+# ---------------------------------------------------------------- what OrcaSlicer lets a plugin do
+@pytest.mark.skipif(sys.platform == "win32" or not shutil.which("python3.12"),
+                    reason="needs Python 3.12, the version inside OrcaSlicer")
+def test_works_under_orcaslicer_permission_rules():
+    run = subprocess.run(["python3.12", str(Path(__file__).parent / "audit_check.py")],
+                         capture_output=True, text=True, timeout=120)
+    assert run.returncode == 0, run.stdout + run.stderr
+
+
+def test_permission_targets_are_the_audited_command_lines():
+    exe = r"C:\Users\Jan Nowak\.local\bin\claude.exe"
+    assert agent.permission_target(agent.auth_command(exe), "win32") == f'"{exe}" auth status --json'
+    assert agent.permission_target(["/b/claude", "-p"], "linux") == "['/b/claude', '-p']"
+    assert len(set(agent.permission_targets("/b/claude"))) == 5
 
 
 # ---------------------------------------------------------------- one conversation
@@ -155,28 +192,62 @@ def test_turn_runs_claude_code_read_only_with_photos():
     args = call["args"]
     assert args[:2] == ["/usr/bin/claude", "-p"]
     assert "--restricted" in args and "--strict-mcp-config" in args and "--bare" not in args
-    tools = args[args.index("--tools") + 1: args.index("--allowedTools")]
-    assert tools == ["Read", "Grep", "Glob"]
-    assert args[args.index("--model") + 1] == "sonnet" and args[args.index("--effort") + 1] == "high"
-    assert "--resume" not in args
+    assert args[args.index("--tools") + 1] == args[args.index("--allowedTools") + 1] == \
+        "Read,Grep,Glob,WebSearch,WebFetch"
+    env = call["kw"]["env"]
+    assert env["ANTHROPIC_MODEL"] == "sonnet" and env["CLAUDE_CODE_EFFORT_LEVEL"] == "high"
+    assert "--continue" not in args
     assert call["kw"]["cwd"] == str(ws) and "ANTHROPIC_API_KEY" not in call["kw"]["env"]
 
-    prompt = call["proc"].stdin.getvalue()
+    prompt = call["proc"].prompt
     assert prompt.startswith("Nitki na PETG") and "photos/" in prompt
     assert len(list((ws / "photos").iterdir())) == 1
     assert json.loads((ws / "orca" / "current_settings.json").read_text())["printer"] == "Voron"
     assert (ws / "wiki" / "INDEX.md").is_file() and (ws / "wiki" / "calibration" / "retraction_calib.md").is_file()
-    assert "Polish" in (ws / "system_prompt.md").read_text()
+    prompt_file = (ws / "system_prompt.md").read_text()
+    assert "Polish" in prompt_file and "YouTube" in prompt_file and "{" not in prompt_file
 
     # The next turn continues the same Claude Code session.
-    res2 = a.run_turn("A jeśli PLA?", agent.AgentSettings(share_settings=False), "pl", snap)
+    res2 = a.run_turn("A jeśli PLA?", agent.AgentSettings(share_settings=False, web_search=False), "pl", snap)
     args2 = popen.calls[1]["args"]
-    assert args2[args2.index("--resume") + 1] == "sess-1" and res2.text == "Druga odpowiedź"
+    assert args2[-1] == "--continue" and res2.text == "Druga odpowiedź"
+    assert args2[args2.index("--tools") + 1] == "Read,Grep,Glob"
+    assert "turned web search off" in (ws / "system_prompt.md").read_text()
+    assert all(c["args"] in agent.all_commands("/usr/bin/claude") for c in popen.calls)
     assert not (ws / "orca" / "current_settings.json").exists()
     assert len(a.transcript) == 4
 
     a.reset()
     assert a.session_id == "" and not (ws / "photos").exists()
+
+
+def test_web_sources_are_only_pages_opened_or_cited():
+    def tool(name, call_id, **inp):
+        ev = tool_event(name, **inp)
+        ev["message"]["content"][0]["id"] = call_id
+        return ev
+
+    def answer(call_id, text, error=False):
+        return {"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": call_id, "content": text, "is_error": error}]}}
+    hits = [{"title": "PETG stringing [solved]", "url": "https://forum.bambulab.com/t/1"},
+            {"title": "Fix stringing - YouTube", "url": "https://www.youtube.com/watch?v=abc"},
+            {"title": "Not used", "url": "https://example.com/x"}]
+    popen = FakePopen([
+        init_event(), tool("WebSearch", "1", query="PETG stringing"),
+        answer("1", 'Web search results for query: "x"\n\nLinks: ' + json.dumps(hits) + "\n\nText"),
+        tool("WebFetch", "2", url="https://forum.bambulab.com/t/1"), answer("2", "They dried the filament."),
+        tool("WebFetch", "3", url="https://github.com/a"), answer("3", "The server returned HTTP 403 Forbidden."),
+        tool("WebFetch", "4", url="https://down.example"), answer("4", "refused", True),
+        result_event("Zobacz [film](https://www.youtube.com/watch?v=abc)")])
+    a, _ = make_assistant(popen)
+    seen = []
+    res = a.run_turn("x", agent.AgentSettings(), "pl", None, on_status=lambda k, args: seen.append((k, args)))
+    assert res.sources == [
+        {"url": "https://forum.bambulab.com/t/1", "title": "PETG stringing [solved] (forum.bambulab.com)"},
+        {"url": "https://www.youtube.com/watch?v=abc", "title": "Fix stringing - YouTube (youtube.com)"}]
+    assert ("web_searching", {"q": "PETG stringing"}) in seen
+    assert ("web_reading", {"p": "forum.bambulab.com"}) in seen
 
 
 def test_limit_and_errors_are_rolled_back():
@@ -201,7 +272,8 @@ def test_plugin_registration_asks_only_for_claude_code_and_a_thread(monkeypatch)
     pkg = [c for k, c in fake_orca.orca.registered if k == "package"][0]
     monkeypatch.setattr(plugin, "CLAUDE_PATH", "/home/u/.local/bin/claude")
     pkg().register_capabilities()
-    assert fake_orca.orca.permissions == {"process": ["/home/u/.local/bin/claude"], "threading": True}
+    assert fake_orca.orca.permissions == {
+        "process": agent.permission_targets("/home/u/.local/bin/claude"), "threading": True}
     fake_orca.orca.permissions.clear()
     monkeypatch.setattr(plugin, "CLAUDE_PATH", "")
     pkg().register_capabilities()
@@ -211,7 +283,7 @@ def test_plugin_registration_asks_only_for_claude_code_and_a_thread(monkeypatch)
 
 
 def test_page_chat_flow_in_polish(monkeypatch):
-    monkeypatch.setattr(plugin, "check_login", lambda p: {"state": "ok", "plan": "max"})
+    monkeypatch.setattr(plugin, "check_login", lambda p, w: {"state": "ok", "plan": "max"})
     popen = FakePopen(standard_run())
     a, _ = make_assistant(popen)
     plugin.HUB.assistant = a
@@ -224,17 +296,16 @@ def test_page_chat_flow_in_polish(monkeypatch):
     assert init["lang"] == "pl" and init["strings"]["attach"] == "Dołącz zdjęcie"
     assert init["cc"]["state"] == "ok" and init["kb"]["pages"] > 100 and "api_key" not in init["settings"]
 
-    page.on_message({"type": "save_settings", "model": "haiku", "effort": "low", "share_settings": True})
+    page.on_message({"type": "save_settings", "model": "haiku", "effort": "low", "share_settings": True, "web_search": False})
     saved = json.loads((Path(fake_orca._storage) / plugin.SETTINGS_FILE).read_text())
-    assert saved == {"model": "haiku", "effort": "low", "share_settings": True}
+    assert saved == {"model": "haiku", "effort": "low", "share_settings": True, "web_search": False}
 
     page.on_message({"type": "send", "text": "", "photos": [{"data": PNG_1PX, "thumb": PNG_1PX}]})
     assert wait_for(lambda: any(m["type"] == "assistant" for m in page.posted))
     assert wait_for(lambda: not plugin.HUB.assistant.busy)
     user = [m for m in page.posted if m["type"] == "user"][0]
     assert user["text"] == i18n.strings_for("pl")["photo_only"] and user["photos"] == [PNG_1PX]
-    args = popen.calls[0]["args"]
-    assert args[args.index("--model") + 1] == "haiku"
+    assert popen.calls[0]["kw"]["env"]["ANTHROPIC_MODEL"] == "haiku"
 
     page.on_message({"type": "check_login"})
     assert wait_for(lambda: any(m["type"] == "cc_status" for m in page.posted))

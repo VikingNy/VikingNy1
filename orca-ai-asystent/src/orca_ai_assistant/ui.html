@@ -55,10 +55,11 @@
   .body th, .body td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; }
   .body blockquote { border-left: 3px solid var(--accent); margin: 8px 0; padding: 2px 10px; color: var(--muted); }
   a.wiki, span.ext { color: var(--accent); cursor: pointer; text-decoration: underline; }
-  span.ext { cursor: text; text-decoration: none; }
+  span.ext { cursor: copy; }
   .sources { margin: 8px 0 6px; font-size: 12.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .chip { border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; cursor: pointer; background: transparent;
           color: var(--fg); font: inherit; font-size: 12.5px; }
+  .sources .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chip:hover { border-color: var(--accent); color: var(--accent); }
   .welcome { color: var(--muted); max-width: 640px; }
   .welcome .examples { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; align-items: flex-start; }
@@ -127,6 +128,7 @@
       <select id="sEffort"></select>
     </div>
     <label class="check"><input type="checkbox" id="sShare"><span id="lShare"></span></label>
+    <label class="check" style="margin-top:8px"><input type="checkbox" id="sWeb"><span id="lWeb"></span></label>
     <div id="kbinfo"></div>
     <div class="row">
       <button class="icon-btn" id="sCancel"></button>
@@ -171,7 +173,9 @@
       const page = url.split("#")[0];
       return page ? '<a class="wiki" data-page="' + esc(page) + '">' + text + "</a>" : text;
     }
-    return '<span class="ext" title="' + esc(url) + '">' + text + " (" + esc(url) + ")</span>";
+    // OrcaSlicer would load a real link over the chat, so a click copies the address instead.
+    if (!/^https?:\/\//i.test(url)) return text;
+    return '<span class="ext" data-url="' + esc(url) + '" title="' + esc(url) + '">' + text + " ⧉</span>";
   }
   function inline(s) {
     const codes = [];
@@ -244,7 +248,9 @@
     if (extra && extra.sources && extra.sources.length) {
       const s = document.createElement("div"); s.className = "sources";
       s.innerHTML = "<span>" + esc(t("sources")) + ":</span>" + extra.sources.map((x) =>
-        '<button class="chip" data-page="' + esc(x.page) + '">' + esc(x.title) + "</button>").join("");
+        x.url && !x.page
+          ? '<button class="chip" data-url="' + esc(x.url) + '" title="' + esc(x.url) + '">🌐 ' + esc(x.title) + " ⧉</button>"
+          : '<button class="chip" data-page="' + esc(x.page) + '">📖 ' + esc(x.title) + "</button>").join("");
       div.querySelector(".body").appendChild(s);
     }
     log.appendChild(div); scrollDown();
@@ -282,7 +288,7 @@
     $("ccCheck").textContent = t("cc_check"); $("ccNote").textContent = t("billing_note");
     $("hModel").textContent = t("model_hint"); $("lModel").textContent = t("model");
     $("btnAttach").title = t("attach") + " — " + t("photo_hint");
-    $("lEffort").textContent = t("effort"); $("lShare").textContent = t("include_settings");
+    $("lEffort").textContent = t("effort"); $("lShare").textContent = t("include_settings"); $("lWeb").textContent = t("include_web");
     $("sCancel").textContent = t("cancel"); $("sSave").textContent = t("save"); $("wClose").textContent = t("close");
     $("sEffort").innerHTML = ["low", "medium", "high"].map((e) => '<option value="' + e + '">' + esc(t("effort_" + e)) + "</option>").join("");
   }
@@ -376,6 +382,7 @@
     $("sModel").value = settings.model || "";
     $("sEffort").value = settings.effort || "medium";
     $("sShare").checked = settings.share_settings !== false;
+    $("sWeb").checked = settings.web_search !== false;
     $("settingsOverlay").classList.add("show");
     setCc(cc);
   }
@@ -385,6 +392,15 @@
     $("wBody").innerHTML = d.error ? "<p>" + esc(d.error) + "</p>" : markdown(d.text || "");
     $("wikiOverlay").classList.add("show");
     $("wikiOverlay").querySelector(".panel").scrollTop = 0;
+  }
+  function copyLink(url) {
+    const el = document.createElement("textarea");
+    el.value = url; el.style.position = "fixed"; el.style.opacity = "0";
+    document.body.appendChild(el); el.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { /* not available */ }
+    el.remove();
+    toast(ok ? t("link_copied") : url);
   }
   function autosize() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 180) + "px"; }
 
@@ -407,7 +423,7 @@
   document.addEventListener("drop", (e) => { e.preventDefault(); document.body.classList.remove("drag"); addFiles(e.dataTransfer && e.dataTransfer.files); });
   $("sSave").onclick = () => {
     send({ type: "save_settings", model: $("sModel").value,
-           effort: $("sEffort").value, share_settings: $("sShare").checked });
+           effort: $("sEffort").value, share_settings: $("sShare").checked, web_search: $("sWeb").checked });
     $("settingsOverlay").classList.remove("show");
   };
   $("wClose").onclick = () => $("wikiOverlay").classList.remove("show");
@@ -415,6 +431,8 @@
   document.addEventListener("click", (e) => {
     const p = e.target.closest("[data-page]");
     if (p) { e.preventDefault(); send({ type: "open_wiki", page: p.getAttribute("data-page") }); return; }
+    const u = e.target.closest("[data-url]");
+    if (u) { e.preventDefault(); copyLink(u.getAttribute("data-url")); return; }
     const rm = e.target.closest("[data-rm]");
     if (rm) { pending.splice(+rm.getAttribute("data-rm"), 1); renderAttachments(); return; }
     const th = e.target.closest(".thumbs img, .att img");

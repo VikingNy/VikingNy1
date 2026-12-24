@@ -88,7 +88,7 @@ def _create_window(html, title="OrcaSlicer", width=820, height=600, on_message=N
 
 
 orca.host = NS(
-    app_language=lambda: orca.language,
+    app_info=lambda: {"version": "2.5.4", "language": orca.language},  # 2.5.4 has no app_language()
     preset_bundle=lambda: _bundle,
     model=lambda: NS(objects=lambda: [_obj]),
     plugin=NS(storage=lambda: _storage),

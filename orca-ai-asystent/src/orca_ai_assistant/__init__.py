@@ -6,7 +6,8 @@ It adds:
     Speed Dial (Space), where it can be pinned to the favourites bar (Alt+1).
 
 The user describes a problem, optionally with photos of the print. The user's own installed
-Claude Code, signed in with their Claude subscription, searches the bundled OrcaSlicer Wiki,
+Claude Code, signed in with their Claude subscription, searches the bundled OrcaSlicer Wiki and
+the web (forums, printing guides, YouTube),
 can read the current printer/filament/process settings and answers in OrcaSlicer's UI language.
 No Anthropic API key is used and no API usage is billed (see agent.py).
 """
@@ -19,7 +20,8 @@ from pathlib import Path
 
 import orca
 
-from .agent import EFFORTS, MAX_PHOTOS, MODELS, AgentSettings, PrintAssistant, check_login, find_claude
+from .agent import (EFFORTS, MAX_PHOTOS, MODELS, AgentSettings, PrintAssistant, check_login, find_claude,
+                    permission_targets)
 from .i18n import normalize_language, strings_for
 from .knowledge import get_knowledge
 
@@ -116,6 +118,7 @@ class Hub:
         if data.get("effort") in EFFORTS:
             s.effort = data["effort"]
         s.share_settings = bool(data.get("share_settings", True))
+        s.web_search = bool(data.get("web_search", True))
         try:
             self._settings_path().write_text(json.dumps(s.to_dict(), indent=2), encoding="utf-8")
         except Exception as exc:
@@ -123,12 +126,11 @@ class Hub:
         self.broadcast({"type": "settings_saved", "settings": self.public_settings()})
 
     def public_settings(self) -> dict:
-        s = self.settings
-        return {"model": s.model, "effort": s.effort, "share_settings": s.share_settings}
+        return self.settings.to_dict()
 
     def refresh_login(self) -> dict:
         """Ask Claude Code how it is signed in (worker thread; sends nothing to a model)."""
-        self.cc_status = check_login(CLAUDE_PATH)
+        self.cc_status = check_login(CLAUDE_PATH, self.assistant.workspace)
         return self.cc_status
 
     def snapshot(self) -> dict | None:
@@ -214,6 +216,7 @@ class Hub:
             self._worker = threading.Thread(target=self._run, args=(text, photos, settings, snap), daemon=True)
             self._worker.start()
         elif kind == "check_login":
+            _ = self.assistant  # storage() works only here, not in the thread
             threading.Thread(target=lambda: post({"type": "cc_status", "cc": self.refresh_login()}),
                              daemon=True).start()
         elif kind == "stop":
@@ -346,7 +349,8 @@ class AIPrintAssistantPlugin(orca.base):
         # installed Claude Code (signed in with their Claude subscription), in a worker thread so
         # OrcaSlicer stays responsive. Without Claude Code it asks only for the thread.
         if CLAUDE_PATH:
-            orca.request_permissions(process=[CLAUDE_PATH], threading=True)
+            # OrcaSlicer compares the whole command line, so every one used is listed.
+            orca.request_permissions(process=permission_targets(CLAUDE_PATH), threading=True)
         else:
             orca.request_permissions(threading=True)
         orca.register_capability(AssistantPage)

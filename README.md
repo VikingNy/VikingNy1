@@ -32,6 +32,6 @@ tension from the belt's pluck frequency using the microphone (Polish + English U
 # Asystent druku AI dla OrcaSlicer
 
 Wtyczka do OrcaSlicer 2.5+: karta **AI Assistant** na górnym pasku programu, czat z agentem AI, który
-diagnozuje problemy z wydrukiem (także ze zdjęć) na podstawie Wiki OrcaSlicer i odpowiada w języku programu.
+diagnozuje problemy z wydrukiem (także ze zdjęć) na podstawie Wiki OrcaSlicer, forów i poradników z internetu, i odpowiada w języku programu.
 Działa w ramach abonamentu Claude przez Claude Code, bez opłat za API.
 Instrukcja instalacji i opis: [`orca-ai-asystent/README.md`](orca-ai-asystent/README.md).
