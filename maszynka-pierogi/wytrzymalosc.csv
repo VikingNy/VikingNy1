@@ -1,0 +1,22 @@
+﻿Część;Obciążenie;Wymagany zapas;Było;Jest;Słaby wydruk;Najsłabsze miejsce
+Ramię wypychacza;zablokowane serwo, 33 N, 50 °C;2;0,25;2,25;0,78;narożnik żebra
+Ślimak;zablokowany silnik, 0,52 N·m, 40 °C;2;0,60;7,11;–;nasada łopatki
+Ślimak;mycie, 50 N w bok;2;0,14;2,12;0,89;nasada łopatki
+Piasta;5 N·m i 100 N, 50 °C;2;1,58;2,10;0,79;nasada sześciokąta
+Lej;podnoszenie, 100 N;2;0,77;2,13;0,79;zaczep
+Pokrywa;podnoszenie, 100 N;2;0,68;2,17;0,81;zaczep
+Pokrywa;nacisk ślimaka, 163 N;2;ok. 1,0;2,24;0,82;zaczep
+Nóż;zablokowane serwo, 10,3 N;2;0,93;2,18;–;szyjka
+Ramię noża;50 N na końcu;2;1,41;2,18;0,99;otwór śruby
+Pokład, słupki serwa;50 N na ramieniu noża;2;0,20;2,15;0,79;podstawa słupka
+Siodło;150 N, wielokrotnie;2;1,31;4,43;–;krawędź
+Zębnik silnika;53 N na ząb, 50 °C;2;1,50;2,06;0,99;nasada zęba
+Panel tylny;szarpnięcie kabla, 50 N;2;0,59;2,76;–;przy śrubie
+Drzwiczki zamknięte (osłona);50 N w środek;3;1,83;3,04;–;górny sworzeń
+Boczek (osłona);50 N;3;1,29;3,17;–;ścianka od środka
+Klapa, wypełnienie 100%, warstwa 0,12;zacięcie, 111 N, 50 °C;2;2,25;3,36;co najmniej 1;ucho klapy
+Koło pośrednie, warstwa 0,12;zacięcie, 100 N, 50 °C;2;2,12;2,47;0,91;ząb przy kole
+Koło 40 zębów;zacięcie, 100 N, 50 °C;2;3,20;3,19;–;ząb
+Drzwiczki otwarte (NIE SPEŁNIA);odginanie za boczek, 50 N;3;–;0,44;–;zawias
+Formy w 55 °C (NIE SPEŁNIA);skręcanie 2 N·m;2;–;1,66;–;–
+Pokrywa z obręczą 50 °C (NIE SPEŁNIA);nacisk ślimaka, 163 N;2;–;1,72;–;zaczep

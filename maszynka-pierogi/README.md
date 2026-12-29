@@ -4,6 +4,7 @@
 
 - `instrukcja_montazu_i_schemat.pdf` – druk, lakierowanie, montaż, schemat, połączenia
 - `3mf/`, `stl/`, `czesci.csv` – druk (stół 310 × 310 mm). Zacznij od `3mf/probka_pasowan.3mf`
+- `wytrzymalosc.csv` – obliczony zapas wytrzymałości części. **Trzy przypadki nadal nie spełniają wymagań** (otwarte drzwiczki odginane za boczek, formy w 55 °C, pokrywa z obręczą 50 °C)
 - `firmware/maszynka_pierogi/` – program na Arduino Nano
 - `zakupy.csv`, `polaczenia.csv`, `maszynka_calosc.step`
 

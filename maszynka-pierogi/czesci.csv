@@ -1,30 +1,30 @@
 ﻿plik;czesc;sztuk;material;kolor;sciany;wypelnienie_proc;warstwa_mm;ustawienie;podpory;rozmiar_druku_mm;masa_pelna_g
-auger.stl;Ślimak;1;PETG;czerwony;6;100;0,16;jak w pliku STL, dolna strona na stole;tak;84×24×117;24
-back_panel.stl;Panel tylny;1;PETG;szałwiowy;3;20;0,2;jak w pliku STL, dolna strona na stole;nie;181×143×3;93
-cam.stl;Krzywka zerowania;1;PETG;ochra;4;60;0,2;jak w pliku STL, dolna strona na stole;nie;30×28×22;11
-carrier.stl;Klapa formy;1;PETG;szałwiowy;6;60;0,2;jak w pliku STL, dolna strona na stole;tak;73×51×118;129
-cheek_left.stl;Boczek lewy;1;PETG;kremowy;3;15;0,2;jak w pliku STL, dolna strona na stole;nie;190×40×182;179
-cheek_right.stl;Boczek prawy;1;PETG;kremowy;3;15;0,2;jak w pliku STL, dolna strona na stole;nie;190×40×182;179
+auger.stl;Ślimak;1;PETG;czerwony;6;100;0,16;jak w pliku STL, dolna strona na stole;tak;84×24×117;46
+back_panel.stl;Panel tylny;1;PETG;szałwiowy;4;100;0,2;jak w pliku STL, dolna strona na stole;nie;181×143×4;125
+cam.stl;Krzywka zerowania;1;PETG;ochra;4;60;0,2;jak w pliku STL, dolna strona na stole;nie;30×28×22;9
+carrier.stl;Klapa formy;1;PETG;szałwiowy;6;100;0,12;jak w pliku STL, dolna strona na stole;tak;73×51×118;129
+cheek_left.stl;Boczek lewy;1;PETG;kremowy;5;100;0,2;jak w pliku STL, dolna strona na stole;nie;190×40×182;290
+cheek_right.stl;Boczek prawy;1;PETG;kremowy;5;100;0,2;jak w pliku STL, dolna strona na stole;nie;190×40×182;289
 chute.stl;Rynna;1;PETG;czerwony;3;20;0,2;jak w pliku STL, dolna strona na stole;nie;136×58×126;128
 core.stl;Korpus;1;PETG;szałwiowy;4;20;0,2;jak w pliku STL, dolna strona na stole;nie;224×202×187;876
 coupling.stl;Sprzęgło ślimaka;1;PETG;ochra;6;100;0,16;jak w pliku STL, dolna strona na stole;nie;16×16×33;5
-deck.stl;Pokład;1;PETG;kremowy;4;25;0,2;jak w pliku STL, dolna strona na stole;nie;224×203×28;410
-door.stl;Drzwiczki;1;PETG;przezroczysty;4;100;0,2;jak w pliku STL, dolna strona na stole;nie;175×164×20;136
+deck.stl;Pokład;1;PETG;kremowy;4;40;0,2;jak w pliku STL, dolna strona na stole;nie;224×203×28;422
+door.stl;Drzwiczki;1;PETG;przezroczysty;4;100;0,2;jak w pliku STL, dolna strona na stole;nie;175×166×20;154
 door_grip.stl;Uchwyt drzwiczek;1;PETG;czerwony;4;40;0,2;jak w pliku STL, dolna strona na stole;nie;48×12×15;10
-eject_arm.stl;Ramię wypychacza;1;PETG;ochra;5;60;0,2;jak w pliku STL, dolna strona na stole;nie;46×20×65;9
-gear_compound.stl;Koło pośrednie;1;PETG;ochra;6;100;0,2;jak w pliku STL, dolna strona na stole;tak;75×75×24;49
-gear_final.stl;Koło 40 zębów;1;PETG;ochra;6;100;0,2;jak w pliku STL, dolna strona na stole;nie;105×105×22;111
+eject_arm.stl;Ramię wypychacza;1;PETG;ochra;6;100;0,16;jak w pliku STL, dolna strona na stole;nie;50×26×65;26
+gear_compound.stl;Koło pośrednie;1;PETG;ochra;6;100;0,12;jak w pliku STL, dolna strona na stole;tak;75×75×24;49
+gear_final.stl;Koło 40 zębów;1;PETG;ochra;6;100;0,2;jak w pliku STL, dolna strona na stole;nie;105×105×22;109
 gear_motor.stl;Zębnik silnika;1;PETG;ochra;6;100;0,16;jak w pliku STL, dolna strona na stole;nie;17×17×16;3
-hopper.stl;Lej na farsz;1;PETG;przezroczysty;4;30;0,2;jak w pliku STL, dolna strona na stole;tak;125×122×140;235
-hub.stl;Piasta;2;PETG;ochra;6;100;0,2;jak w pliku STL, dolna strona na stole;nie;44×44×39;47
-knife.stl;Nóż porcji;1;PETG;czerwony;4;100;0,2;jak w pliku STL, dolna strona na stole;nie;95×36×2;5
-knife_arm.stl;Ramię noża;1;PETG;ochra;5;60;0,2;jak w pliku STL, dolna strona na stole;nie;49×20×7;4
-lid.stl;Pokrywa z silnikiem;1;PETG;kremowy;4;30;0,2;jak w pliku STL, dolna strona na stole;nie;156×146×21;150
+hopper.stl;Lej na farsz;1;PETG;przezroczysty;6;100;0,16;jak w pliku STL, dolna strona na stole;tak;125×122×140;350
+hub.stl;Piasta;2;PETG;ochra;6;100;0,2;jak w pliku STL, dolna strona na stole;nie;44×44×39;51
+knife.stl;Nóż porcji;1;PETG;czerwony;4;100;0,2;jak w pliku STL, dolna strona na stole;nie;95×36×3;7
+knife_arm.stl;Ramię noża;1;PETG;ochra;5;100;0,2;jak w pliku STL, dolna strona na stole;nie;50×21×9;5
+lid.stl;Pokrywa z silnikiem;1;PETG;kremowy;6;100;0,16;jak w pliku STL, dolna strona na stole;nie;156×149×24;199
 motor_cap.stl;Kołpak silnika;1;PETG;kremowy;3;15;0,2;jak w pliku STL, dolna strona na stole;tak;50×50×56;42
 mould_half.stl;Połówka formy;1;PETG;czerwony;4;40;0,16;jak w pliku STL, dolna strona na stole;tak;103×17×51;68
 mould_rear.stl;Forma tylna;1;PETG;czerwony;4;40;0,16;jak w pliku STL, dolna strona na stole;tak;103×18×51;66
 plunger.stl;Wypychacz;1;PETG;czerwony;4;100;0,16;jak w pliku STL, dolna strona na stole;tak;38×18×18;4
 pot_knob.stl;Pokrętło porcji;1;PETG;czerwony;4;60;0,2;jak w pliku STL, dolna strona na stole;nie;22×22×13;6
-saddle.stl;Siodło formy tylnej;1;PETG;szałwiowy;5;50;0,2;jak w pliku STL, dolna strona na stole;nie;132×51×20;76
+saddle.stl;Siodło formy tylnej;1;PETG;szałwiowy;5;100;0,2;jak w pliku STL, dolna strona na stole;nie;132×51×20;84
 spider.stl;Krzyżak ślimaka;1;PETG;czerwony;4;100;0,16;jak w pliku STL, dolna strona na stole;nie;26×26×5;1
 tray.stl;Tacka elektroniki;1;PETG;szałwiowy;3;30;0,2;jak w pliku STL, dolna strona na stole;nie;110×74×4;45
