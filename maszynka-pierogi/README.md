@@ -3,10 +3,10 @@
 Program na Arduino Nano (2× TMC2209, 2× MG996R) do drukowanej maszynki do pierogów.
 Piny, kalibracja i obsługa są opisane na początku pliku `firmware/maszynka_pierogi/maszynka_pierogi.ino`.
 
-**Prototyp, sprawdzony tylko na komputerze.** Znane braki po kontroli bezpieczeństwa:
-- zacięte serwo zostaje pod prądem, dopóki nie otworzysz osłony lub nie odłączysz zasilacza,
-- silniki krokowe grzeją się przez cały czas włączenia,
-- pokrywa leja nie ma wyłącznika, a bez niej i ślimaka palec sięga do noża i klapy.
+**Prototyp, sprawdzony tylko na komputerze.** Sprzęt: silniki NEMA 17 40 mm, serwa MG996R (SG90 są za słabe).
+Silnik farszu radzi sobie z miękkim farszem. Na gęstym lub zimnym może stanąć.
+
+Przed drukiem maszynki wydrukuj `probka_pasowan.3mf`, żeby sprawdzić luzy.
 
 Test na komputerze:
 

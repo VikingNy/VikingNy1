@@ -5,15 +5,19 @@
         -> klapa wysypuje -> wypychacz wybija pieroga -> klapa wraca do ładowania.
 
   Obsługa:
-    1. START po włączeniu  = zerowanie: klapa powoli otwiera się do wyłącznika
-                             krańcowego i wraca do ładowania. Forma ma być pusta.
-    Kolejny START          = jeden pieróg. Czeka potem za drzwiczkami: otwórz je i go wyjmij.
-                             Bez otwarcia drzwiczek następny START nic nie robi.
+    Po włączeniu zasilania   = próba osłon: lampka w START miga 1x (drzwiczki), 2x (lej)
+                             albo 3x (pokrywa). Tę osłonę otwórz i zamknij, bo program
+                             chce raz zobaczyć, że jej wyłącznik naprawdę się rozłącza.
+    Lampka miga wolno      = potrzebne zerowanie. OPRÓŻNIJ FORMĘ i przytrzymaj START 3 s.
+                             Klapa otwiera się do wyłącznika krańcowego i wraca.
+    Lampka świeci          = gotowa. START = jeden pieróg. Czeka potem za drzwiczkami:
+                             otwórz je i go wyjmij, inaczej następny START nic nie robi.
     START w trakcie ruchu  = stop. Następny START odwozi klapę do ładowania.
-    START trzymany 3 s     = ponowne zerowanie (forma musi być pusta!).
+    2 minuty bez użycia    = silniki się wyłączają, a przed następnym pierogiem trzeba zerować.
 
-  Osłony: wyłączniki drzwiczek i leja, połączone szeregowo, fizycznie odcinają 12 V
-  od obu płytek sterowników i od przetwornicy serw. Nano ma osobne zasilanie na VIN. Program tylko o tym wie i się zatrzymuje.
+  Osłony: wyłączniki drzwiczek, leja i pokrywy, połączone szeregowo, fizycznie odcinają 12 V
+  od obu płytek sterowników i od przetwornicy serw. Nano ma osobne zasilanie na VIN. Program tylko
+  o tym wie i się zatrzymuje.
 
   Tryb serwisowy: Monitor portu szeregowego, 115200, "Nowa linia". Wpisz ? po pomoc.
 */
@@ -31,14 +35,17 @@ const uint8_t PIN_SERWO_NOZ  = 10;
 const uint8_t PIN_START      = 11;                      // przycisk do GND
 const uint8_t PIN_KRANCOWY   = 12;                      // wyłącznik przy krzywce do GND, zwarty przy wysypie
 const uint8_t PIN_POT        = A0;
-const uint8_t PIN_DRZWI      = A1;                      // 12 V za wyłącznikami osłon, przez dzielnik 10k/4,7k
+const uint8_t PIN_OSLONY     = A1;                      // 12 V za wszystkimi osłonami, przez dzielnik 10k/4,7k
+const uint8_t PIN_ZA_DRZWI   = A2;                      // 12 V za wyłącznikiem drzwiczek, taki sam dzielnik
+const uint8_t PIN_ZA_LEJEM   = A3;                      // 12 V za wyłącznikiem leja, taki sam dzielnik
+const uint8_t PIN_LAMPKA     = 7;                       // lampka przycisku START 5 V, z wbudowanym rezystorem
 
 // ---------------------------------------------------------- KALIBRACJA
 const bool  KLAPA_ODWROC = false;   // true, jeśli klapa rusza w złą stronę
 const bool  FARSZ_ODWROC = false;   // true, jeśli ślimak ciągnie farsz do góry
 
 const float KROKI_OBR    = 200.0f * 8.0f;               // TMC2209 z MS1 i MS2 wyłączonymi = 1/8 kroku
-const float PRZEKLADNIA  = (56.0f / 14.0f) * (40.0f / 14.0f);
+const float PRZEKLADNIA  = (58.0f / 12.0f) * (40.0f / 14.0f);
 const float KROKI_STOPIEN = KROKI_OBR * PRZEKLADNIA / 360.0f;
 
 const float KLAPA_LADOWANIE = 0.0f;
@@ -48,11 +55,12 @@ const float KLAPA_KRANCOWY  = 59.0f;    // przy tym kącie klika wyłącznik krz
 const float KRANCOWY_TOL    = 3.0f;     // większa różnica = zgubione kroki
 
 const float V_KLAPA = 60.0f, V_DOCISK = 20.0f, V_ZERO = 20.0f;  // stopnie/s
-const float A_KLAPA = 150.0f;                                   // stopnie/s2
+const float A_KLAPA = 150.0f, A_POTRZAS = 400.0f;               // stopnie/s2
 const float V_FARSZ = 0.75f, A_FARSZ = 2.0f;                    // obr/s, obr/s2
 const float FARSZ_MIN = 1.5f, FARSZ_MAX = 5.0f;                 // obroty na skrajach pokrętła
 const float FARSZ_COFNIJ = 0.25f;                               // przeciw kapaniu
 const unsigned long CZAS_SKLEJANIA = 1500;                      // ms
+const unsigned long BEZCZYNNOSC    = 120000;                    // ms, potem silniki się wyłączają
 
 const int  SERWO_SRODEK = 90;       // przy tym kącie zakładasz ramiona
 const int  NOZ_KAT = 24;            // ile stopni otwiera nóż
@@ -70,7 +78,11 @@ bool  formaPelna = false;               // pieróg za drzwiczkami, znika po otwa
 bool  pilnujKrancowego = false;         // przerywa ruch, gdy wyłącznik kliknie za wcześnie
 bool  startPuszczony = true;            // START musi być puszczony, zanim znów zadziała jako stop
 
-bool drzwiZamkniete() { return digitalRead(PIN_DRZWI) == HIGH; }
+bool widzianeDrzwi = false, widzianyLej = false, widzianaPokrywa = false;  // osłona była otwarta od włączenia
+unsigned long ostatniRuch = 0;
+bool silnikiWl = false;
+
+bool drzwiZamkniete() { return digitalRead(PIN_OSLONY) == HIGH; }          // cały łańcuch osłon
 bool naKrancowym()   { return digitalRead(PIN_KRANCOWY) == LOW; }
 bool startWcisniety() { return digitalRead(PIN_START) == LOW; }
 
@@ -79,7 +91,27 @@ bool trzebaStanac() {
   return !drzwiZamkniete() || (startPuszczony && startWcisniety());
 }
 
-void silniki(bool wl) { digitalWrite(PIN_EN, wl ? LOW : HIGH); }
+void silniki(bool wl) { digitalWrite(PIN_EN, wl ? LOW : HIGH); silnikiWl = wl; }
+
+// Każdy wyłącznik ma się raz rozłączyć. Lej i pokrywę widać tylko przy zamkniętych poprzednich osłonach.
+void obserwujOslony() {
+  bool a = digitalRead(PIN_ZA_DRZWI) == HIGH, b = digitalRead(PIN_ZA_LEJEM) == HIGH, c = drzwiZamkniete();
+  if (!a && !b && !c) widzianeDrzwi = true;
+  if (a && !b && !c) widzianyLej = true;
+  if (a && b && !c) widzianaPokrywa = true;
+}
+uint8_t brakujacaProba() {               // 0 = wszystkie sprawdzone, 1 drzwiczki, 2 lej, 3 pokrywa
+  return !widzianeDrzwi ? 1 : !widzianyLej ? 2 : !widzianaPokrywa ? 3 : 0;
+}
+
+void lampka() {
+  uint8_t ile = brakujacaProba();
+  unsigned long t = millis();
+  bool swieci = true;
+  if (ile) { unsigned long f = t % 2000; swieci = f < ile * 400UL && f % 400 < 200; }
+  else if (!wyzerowana) swieci = t % 1600 < 800;
+  digitalWrite(PIN_LAMPKA, swieci ? HIGH : LOW);
+}
 
 // Czeka, ale przerywa po otwarciu drzwiczek albo wciśnięciu START.
 bool czekaj(unsigned long ms) {
@@ -115,9 +147,9 @@ bool ruch(uint8_t pinKrok, uint8_t pinKier, bool odwroc, long &poz, long cel, fl
   return true;
 }
 
-bool klapaDo(float stopnie, float v) {
+bool klapaDo(float stopnie, float v, float a = A_KLAPA) {
   return ruch(PIN_KLAPA_KROK, PIN_KLAPA_KIER, KLAPA_ODWROC, pozKlapa,
-              lround(stopnie * KROKI_STOPIEN), v * KROKI_STOPIEN, A_KLAPA * KROKI_STOPIEN);
+              lround(stopnie * KROKI_STOPIEN), v * KROKI_STOPIEN, a * KROKI_STOPIEN);
 }
 
 bool farszObroty(float obr) {
@@ -126,17 +158,26 @@ bool farszObroty(float obr) {
 }
 
 // Serwo jedzie powoli i pojedynczo, żeby nie przeciążyć przetwornicy 5 V.
-bool serwoDo(Servo &s, int &kat, int cel) {
-  while (kat != cel) {
-    if (trzebaStanac()) return false;
+// Po ruchu i po każdym przerwaniu serwo jest odłączane, więc zablokowane nie grzeje się dalej.
+// Nóż i wypychacz trzyma wtedy opór przekładni serwa.
+bool serwoDo(Servo &s, uint8_t pin, int &kat, int cel) {
+  if (trzebaStanac()) return false;
+  s.write(kat);
+  s.attach(pin);
+  bool ok = true;
+  while (ok && kat != cel) {
+    if (trzebaStanac()) { ok = false; break; }
     kat += (cel > kat) ? 1 : -1;
     s.write(kat);
     delay(8);
   }
-  return czekaj(120);
+  ok = ok && czekaj(250);                // czas na dojechanie, zanim zniknie sygnał
+  s.detach();
+  digitalWrite(pin, LOW);                // detach w środku impulsu zostawiłby stan wysoki
+  return ok;
 }
-bool noz(bool otworz)       { return serwoDo(serwoNoz, katNoz, SERWO_SRODEK + (otworz ? NOZ_ZNAK * NOZ_KAT : 0)); }
-bool wypychacz(bool wysun)  { return serwoDo(serwoWyp, katWyp, SERWO_SRODEK + (wysun ? WYP_ZNAK * WYP_KAT : 0)); }
+bool noz(bool otworz)       { return serwoDo(serwoNoz, PIN_SERWO_NOZ, katNoz, SERWO_SRODEK + (otworz ? NOZ_ZNAK * NOZ_KAT : 0)); }
+bool wypychacz(bool wysun)  { return serwoDo(serwoWyp, PIN_SERWO_WYP, katWyp, SERWO_SRODEK + (wysun ? WYP_ZNAK * WYP_KAT : 0)); }
 
 float porcja() {
   return FARSZ_MIN + (FARSZ_MAX - FARSZ_MIN) * analogRead(PIN_POT) / 1023.0f;
@@ -194,6 +235,13 @@ bool wysyp() {
   return true;
 }
 
+// Dwa krótkie szarpnięcia klapą, bo lepki pieróg potrafi na niej zostać.
+bool potrzasnij() {
+  for (uint8_t i = 0; i < 2; i++)
+    if (!klapaDo(KLAPA_WYSYP - 15.0f, V_KLAPA, A_POTRZAS) || !klapaDo(KLAPA_WYSYP, V_KLAPA, A_POTRZAS)) return false;
+  return true;
+}
+
 bool pierog() {
   float obr = porcja();
   formaPelna = true;                     // farsz lub pieróg jest w środku, także po przerwaniu
@@ -208,24 +256,33 @@ bool pierog() {
       && wysyp()
       && wypychacz(true)
       && wypychacz(false)
+      && potrzasnij()
       && czekaj(400)
       && klapaDo(KLAPA_LADOWANIE, V_KLAPA);
 }
 
 void wykonaj(bool (*program)()) {
-  if (!drzwiZamkniete()) { Serial.println(F("Zamknij drzwiczki i zablokuj lej")); return; }
+  if (!drzwiZamkniete()) { Serial.println(F("Zamknij drzwiczki, lej i pokrywe")); return; }
+  if (brakujacaProba()) {
+    Serial.print(F("Proba oslon, otworz i zamknij: "));
+    Serial.println(brakujacaProba() == 1 ? F("drzwiczki") : brakujacaProba() == 2 ? F("lej") : F("pokrywe"));
+    return;
+  }
   startPuszczony = !startWcisniety();
   silniki(true);
   delay(150);                            // sterownik wstaje po powrocie 12 V
   bool ok = program();
   przerwana = !ok;
   if (!ok) silniki(false);
+  ostatniRuch = millis();
   Serial.println(ok ? F("Gotowe") : F("PRZERWANO"));
 }
 
 void przyciskStart(bool dlugo) {
-  if (dlugo || !wyzerowana) {
+  if (dlugo) {
     wykonaj(zeruj);
+  } else if (!wyzerowana) {
+    Serial.println(F("Oproznij forme i przytrzymaj START 3 s"));
   } else if (przerwana) {
     wykonaj(doLadowania);
   } else if (formaPelna) {
@@ -262,6 +319,7 @@ void serwis() {
       case 'z': wykonaj(zeruj); break;
       case 's':
         Serial.print(F("oslony "));  Serial.print(drzwiZamkniete() ? F("zamkniete") : F("OTWARTE"));
+        Serial.print(F(", proba oslon ")); Serial.print(brakujacaProba() ? F("NIE") : F("tak"));
         Serial.print(F(", krancowy ")); Serial.print(naKrancowym() ? F("zwarty") : F("rozwarty"));
         Serial.print(F(", START "));    Serial.print(startWcisniety() ? F("wcisniety") : F("puszczony"));
         Serial.print(F(", porcja "));   Serial.print(porcja());
@@ -274,6 +332,15 @@ void serwis() {
   }
 }
 
+// Stojące silniki nie grzeją się bez końca. Klapa mogła się wtedy ruszyć, więc trzeba zerować.
+void pilnujBezczynnosci() {
+  if (!drzwiZamkniete()) ostatniRuch = millis();                       // osłony i tak odcięły silniki
+  if (!silnikiWl || millis() - ostatniRuch < BEZCZYNNOSC) return;
+  silniki(false);
+  wyzerowana = false;
+  Serial.println(F("Silniki wylaczone. Oproznij forme i przytrzymaj START 3 s"));
+}
+
 void setup() {
   digitalWrite(PIN_EN, HIGH);
   pinMode(PIN_EN, OUTPUT);
@@ -281,16 +348,19 @@ void setup() {
   pinMode(PIN_FARSZ_KROK, OUTPUT); pinMode(PIN_FARSZ_KIER, OUTPUT);
   pinMode(PIN_START, INPUT_PULLUP);
   pinMode(PIN_KRANCOWY, INPUT_PULLUP);
-  pinMode(PIN_DRZWI, INPUT);
-  serwoNoz.write(SERWO_SRODEK); serwoNoz.attach(PIN_SERWO_NOZ);
-  serwoWyp.write(SERWO_SRODEK); serwoWyp.attach(PIN_SERWO_WYP);
+  pinMode(PIN_OSLONY, INPUT); pinMode(PIN_ZA_DRZWI, INPUT); pinMode(PIN_ZA_LEJEM, INPUT);
+  pinMode(PIN_LAMPKA, OUTPUT);
+  pinMode(PIN_SERWO_NOZ, OUTPUT); pinMode(PIN_SERWO_WYP, OUTPUT);     // bez impulsów serwo nie pracuje
   Serial.begin(115200);
-  Serial.println(F("Maszynka do pierogow. Forma pusta, START = zerowanie. ? = pomoc"));
+  Serial.println(F("Maszynka do pierogow. Sprawdz oslony, oproznij forme, przytrzymaj START 3 s. ? = pomoc"));
 }
 
 void loop() {
   serwis();
-  if (!drzwiZamkniete()) formaPelna = false;
+  obserwujOslony();
+  pilnujBezczynnosci();
+  lampka();
+  if (digitalRead(PIN_ZA_DRZWI) == LOW) formaPelna = false;             // tylko drzwiczki, nie pokrywa
   // Klapa ma być trzymana między pierogami, a po otwarciu drzwiczek 12 V i tak znika.
   if (!startWcisniety()) return;
   delay(30);
