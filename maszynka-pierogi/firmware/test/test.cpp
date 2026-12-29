@@ -20,7 +20,8 @@ void digitalWrite(uint8_t p,int v){
   if(p==PIN_EN_KLAPA||p==PIN_EN_FARSZ){int k=p==PIN_EN_FARSZ; if(!v&&pin[p])odEn[k]=us; if(v&&!pin[p])sumaEn[k]+=us-odEn[k];}
   pin[p]=v; }
 int digitalRead(uint8_t p){ us+=4; if(p==PIN_START)return btn?0:1; if(p==PIN_ZA_DRZWI)return drzwi||zlepiony==1; if(p==PIN_ZA_LEJEM)return (drzwi||zlepiony==1)&&(lej||zlepiony==2); if(p==PIN_OSLONY)return (drzwi||zlepiony==1)&&(lej||zlepiony==2)&&(pokrywa||zlepiony==3); if(p==PIN_KRANCOWY)return (kranc&&klapa>=59)?0:1; return pin[p]; }
-int analogRead(uint8_t p){return p==PIN_OSLONY?(drzwi&&lej&&pokrywa?napiecie:0):512;}
+int pokretlo=512;
+int analogRead(uint8_t p){return p==PIN_OSLONY?(drzwi&&lej&&pokrywa?napiecie:0):p==PIN_POT?pokretlo:0;}
 unsigned long micros(){us+=4;return us;} unsigned long millis(){us+=4;return us/1000;}
 void delay(unsigned long m){us+=m*1000;} void delayMicroseconds(unsigned u){us+=u;}
 void Servo::write(int x){ if(pin==PIN_SERWO_WYP&&x!=SERWO_SRODEK)MUSI(klapa>55||!wyzerowana,"wypychacz przy zamknietej formie"); MUSI(drzwi,"serwo przy otwartych drzwiczkach"); a=x; }
@@ -42,6 +43,7 @@ int main(){
   slimak=0;kmin=99;kmax=-99;vmaxK=0; sumaEn[0]=sumaEn[1]=0; unsigned long t=us; przyciskStart(false); printf("cykl %.1f s, klapa pod pradem %.1f s, farsz %.1f s\n",(us-t)/1e6,sumaEn[0]/1e6,sumaEn[1]/1e6); chk(sumaEn[0]/1e6<13&&sumaEn[1]/1e6<7,"krotki czas pod pradem"); chk(STOP,"po cyklu oba silniki bez pradu");
   chk(std::fabs(kmin+120)<0.6&&std::fabs(kmax-60)<0.6,"klapa -120..60 st."); chk(std::fabs(klapa)<0.6,"klapa wraca do ladowania");
   chk(std::fabs(slimak-(porcja()-FARSZ_COFNIJ))<0.01,"porcja zgodna z pokretlem");
+  for(int w:{0,512,1023}){ pokretlo=w; wyjmij(); slimak=0; przyciskStart(false); double ma=w==0?1.35:w==512?2.80:4.25; chk(std::fabs(slimak-ma)<0.02,"pokretlo zmienia porcje"); printf("     pokretlo %d: slimak netto %.2f obr\n",w,slimak); } pokretlo=512;
   {long k0=kroki; przyciskStart(false); chk(kroki==k0,"bez otwarcia drzwiczek nie robi kolejnego");}
   for(int i=0;i<200;i++){wyjmij();long k0=kroki;przyciskStart(false);if(kroki==k0){printf("BLAD brak cyklu\n");bledy++;}} chk(std::fabs(klapa)<0.6,"200 pierogow bez dryfu");
   wyjmij(); otworzPoKrokach=kroki+9000; przyciskStart(false); long k=kroki; chk(!drzwi&&przerwana&&STOP&&k==otworzPoKrokach,"otwarcie drzwiczek zatrzymuje w 1 krok");

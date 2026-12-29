@@ -61,7 +61,8 @@ const float KRANCOWY_TOL    = 3.0f;     // większa różnica = zgubione kroki
 const float V_KLAPA = 60.0f, V_DOCISK = 20.0f, V_ZERO = 20.0f;  // stopnie/s
 const float A_KLAPA = 150.0f, A_POTRZAS = 400.0f;               // stopnie/s2
 const float V_FARSZ = 0.75f, A_FARSZ = 2.0f;                    // obr/s, obr/s2
-const float FARSZ_MIN = 1.6f, FARSZ_MAX = 5.5f;                 // obroty na skrajach pokrętła
+// Pokrętło FARSZ. Za mało: zwiększ FARSZ_MIN, pieróg pęka na największej porcji: zmniejsz FARSZ_MAX.
+const float FARSZ_MIN = 1.6f, FARSZ_MAX = 4.5f;                 // obroty na skrajach pokrętła
 const float FARSZ_COFNIJ = 0.25f;                               // przeciw kapaniu
 const unsigned long CZAS_SKLEJANIA = 1500;                      // ms
 const unsigned long BEZCZYNNOSC    = 120000;                    // ms, potem trzeba zerować

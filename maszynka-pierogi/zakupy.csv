@@ -1,0 +1,75 @@
+﻿rodzaj;sztuk;nazwa;uwaga
+część;1;Kołek nierdzewny 4x12;Kołek walcowy DIN 7 4x12 mm, stal A4
+część;1;Silnik krokowy NEMA17;NEMA17 42x42x40 mm, ok. 0.4 Nm 1.7 A, wałek 5 mm. Masz już swój, do klapy
+część;1;Silnik farszu NEMA17 48 mm;NEMA17 42x42x48 mm, 1.8 A, 0.52 Nm, 17HS8401, wałek 5 mm ze ścięciem. Do ślimaka, kup jeden
+część;2;Serwo MG996R;MG996R 180 stopni
+część;2;Orczyk okrągły 25T;Orczyk aluminiowy 25T fi 20 mm
+część;2;Łożysko 6805-2RS;6805-2RS 25x37x7
+część;1;Wałek pośredni 8 mm;ISO 2338 8 h8 x 50
+część;1;Pierścień osadczy 8 mm;DIN 705 A 8
+część;4;Śruba radełkowana M4x12;DIN 653 M4 x 12 A2
+część;1;Śruba radełkowana M4x6;DIN 653 M4 x 6 A2, do noża
+część;2;Śruba M5x12 z podkładką 20 mm;ISO 7380 M5x12 + DIN 9021 M5
+część;8;Śruba M4x12;ISO 4762 M4x12 A2
+część;4;Śruba M3x12;ISO 4762 M3x12 A2
+część;5;Śruba M3x10;ISO 4762 M3x10 A2
+część;4;Śruba M3x8;ISO 4762 M3x8 A2
+część;4;Nóżka gumowa 20 mm;Nóżka gumowa 20x8 mm z otworem M4
+część;4;Wyłącznik krańcowy KW12;KW12-3 z dźwignią 5 A
+część;1;Dławik kablowy PG7;PG7 IP68 na kabel 3-6,5 mm, z nakrętką
+część;1;Przycisk START 16 mm;Przycisk chwilowy metalowy 16 mm NO z lampką LED 5 V (rezystor w środku)
+część;1;Potencjometr 10k;WH148 10k liniowy oś 6 mm
+część;1;Nano na płytce z zaciskami;Arduino Nano V3 + adapter z zaciskami śrubowymi
+część;2;Sterownik silnika TMC2209;TMC2209 + pojedyncza płytka rozszerzeń sterownika 42
+część;1;Przetwornica 5 V 3 A;LM2596 5 V 3 A
+część;1;Kostka z rezystorem i diodą;Kostka ceramiczna 3-torowa 4 mm2 + rezystor cementowy 1 om 10 W + dioda SB560
+część;1;Gniazdo DC 5.5/2.1;DC-099 5.5x2.1 mm 5 A
+część;1;Wyłącznik główny;Przełącznik dźwigniowy 12 mm 6 A
+część;2;Magnes 10x5;Neodym N35 10x5 mm
+materiał;1;Filament PETG z deklaracją do kontaktu z żywnością, szałwiowy;Około 823 g bez podpór: Korpus, Panel tylny, Klapa formy, Siodło formy tylnej, Tacka elektroniki. Szukaj zgodności z UE 10/2011
+materiał;1;Filament PETG z deklaracją do kontaktu z żywnością, kremowy;Około 648 g bez podpór: Boczek prawy, Boczek lewy, Pokład, Pokrywa z silnikiem, Kołpak silnika. Szukaj zgodności z UE 10/2011
+materiał;1;Filament PETG z deklaracją do kontaktu z żywnością, czerwony;Około 250 g bez podpór: Rynna, Wypychacz, Nóż porcji, Ślimak, Pokrętło porcji, Forma tylna, Połówka formy, Uchwyt drzwiczek, Krzyżak ślimaka. Szukaj zgodności z UE 10/2011
+materiał;1;Filament PETG z deklaracją do kontaktu z żywnością, ochra;Około 238 g bez podpór: Koło 40 zębów, Koło pośrednie, Zębnik silnika, Krzywka zerowania, Ramię wypychacza, Ramię noża, Sprzęgło ślimaka, Piasta. Sprzęgło i nóż pracują przy farszu
+materiał;1;Filament PETG z deklaracją do kontaktu z żywnością, przezroczysty;Około 347 g bez podpór: Lej na farsz, Drzwiczki. Szukaj zgodności z UE 10/2011
+materiał;1;Zasilacz 12 V 5 A, wtyk 5,5/2,1 mm, plus w środku;Gotowy, z obudową i znakiem CE. Podpisz go i używaj tylko tego
+materiał;1;Oprawka na przewód z bezpiecznikiem zwłocznym T1,6 A;Kup 5 bezpieczników. Nie wkładaj mocniejszego
+materiał;30;Wkładka mosiężna M4 do wtapiania, średnica 6 mm, długość do 6 mm;21 w maszynce, reszta na próbę
+materiał;20;Wkładka mosiężna M3 do wtapiania, średnica ok. 4,6 mm, długość do 6 mm;15 w maszynce, reszta na próbę
+materiał;3;Wkładka mosiężna M5 do wtapiania, średnica ok. 7 mm, długość do 9 mm;
+materiał;8;Śruba stożkowa M4x10 DIN 7991;Klapa do piast
+materiał;4;Śruba M4x8 z łbem kulistym ISO 7380;Serwo wypychacza
+materiał;4;Śruba M4x16 z łbem walcowym ISO 4762;Nóżki od spodu
+materiał;4;Nakrętka samohamowna M4 z podkładką;Nóżki, od środka
+materiał;4;Śruba stożkowa M3x10 DIN 7991;Silnik farszu 48 mm, od spodu pokrywy
+materiał;8;Śruba M3x10 z łbem kulistym ISO 7380;Oba ramiona do orczyków. Łeb musi być niski
+materiał;4;Śruba M3x12 ISO 4762;Boczki od spodu, oprócz śrub widocznych w modelu
+materiał;3;Śruba M3x8 z podkładką M3;Serwo noża
+materiał;4;Śruba M3x6;Tacka elektroniki
+materiał;2;Wkręt dociskowy M3x6;Zębnik silnika i sprzęgło
+materiał;8;Śruba M2x12;Cztery wyłączniki krańcowe
+materiał;2;Radiator samoprzylepny do sterownika TMC2209;Często jest w zestawie ze sterownikiem
+materiał;1;Kondensator 1000 µF 16 V;Zasilanie serw
+materiał;2;Kondensator 100 µF 35 V;Przy zasilaniu obu płytek sterowników, jeśli go nie mają
+materiał;3;Rezystory 10 kΩ i 4,7 kΩ;Po trzy: dzielniki czujników trzech osłon
+materiał;1;Przewód 0,75 mm², czerwony i czarny, po 2 m;
+materiał;1;Przewód 0,25 mm², kilka kolorów, razem 6 m;
+materiał;1;Koszulka z włókna szklanego, średnica 2 mm, 30 cm;Na nóżki rezystora i diody. Zwykła koszulka się stopi
+materiał;1;Śruba M3x20;Kostka ceramiczna
+materiał;1;Przewód okrągły 6 × 0,25 mm², średnica 5–6 mm, 1 m;Do pokrywy: 4 żyły silnika i 2 żyły wyłącznika
+materiał;1;Złącze 6-pinowe z blokadą na przewód pokrywy;Silnik farszu i wyłącznik pokrywy. Pozwala odłączyć pokrywę do mycia
+materiał;1;Koszulki termokurczliwe, opaski, szybkozłączki 3-torowe;
+materiał;1;Klej epoksydowy dwuskładnikowy;Do magnesów i wałka
+materiał;1;Silikon neutralny;
+materiał;1;Żywica epoksydowa EpoxyFood (Resin Pro), mały zestaw;Lub inna z deklaracją zgodności dla żywności mokrej i tłustej. Poproś o nią sprzedawcę przed zakupem. Bez barwników
+materiał;1;Smar silikonowy spożywczy (NSF H1);
+materiał;1;Pędzle z włosiem, rękawice nitrylowe, papier ścierny 240 i 400;
+materiał;1;Taśma piankowa dwustronna;
+narzędzie;1;Drukarka 3D: części mają do 224 × 205 mm, więc potrzebny jest stół co najmniej 230 × 210 mm;
+narzędzie;1;Dysza 0,4 mm ze stali nierdzewnej, nowa lub czysta;
+narzędzie;1;Lutownica z końcówką do wkładek;
+narzędzie;1;Klucze imbusowe 1,5, 2, 2,5 i 3 mm;
+narzędzie;1;Multimetr;
+narzędzie;1;Obcinaczki i ściągacz izolacji;
+narzędzie;1;Wkrętak krzyżakowy;
+narzędzie;1;Komputer z Arduino IDE i kabel do Nano;
+narzędzie;1;Waga kuchenna z dokładnością 1 g;
